@@ -15,7 +15,7 @@ declare const PRICE_IN: number; // from the price list, never 0 for a paid model
 declare const PRICE_OUT: number;
 
 const provider = createAnthropicProvider({
-  apiKey: new Secret(process.env.CODEMUGS_MODEL_API_KEY ?? ""),
+  apiKey: new Secret(process.env.CODEMUGS_ANTHROPIC_API_KEY ?? ""),
   model: "<the model's name>",
   // From the provider's price list, in whole millionths of a US dollar for a million tokens.
   // Required and never guessed: the budgets are worked out from it. These two numbers are
@@ -42,7 +42,7 @@ Streaming, wiring, and reading the key from the environment. Which data may reac
 
 ## The live check
 
-`src/live-check.ts` is a check of the adapter against the **real** API, started by hand from the `Model provider check` workflow (`.github/workflows/model-provider-check.yml`) on `main` only. It sends five steps of synthetic text under a cap of its own and prints yes or no for each, never the key (ADR 0043, decision 13). **It has not been run**: it needs a key in a `model-provider` GitHub environment that accepts runs of `main` alone, and a spend limit set at the provider. Its logic is tested against the stand-in server.
+The check of this adapter against the **real** API is in [`@codemugs/model-provider-check`](../model-provider-check/README.md), which takes any of the providers ([ADR 0046](../../docs/architecture/decisions/0046-one-live-check-for-every-provider.md)); choose `anthropic` in the `Model provider check` workflow. **It has not been run**: it needs a key (`CODEMUGS_ANTHROPIC_API_KEY`) in a `model-provider` GitHub environment that accepts runs of `main` alone, and a spend limit set at the provider.
 
 ## Tests
 

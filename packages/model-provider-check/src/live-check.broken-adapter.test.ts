@@ -1,19 +1,55 @@
 import { Secret } from "@codemugs/configuration";
+import { ProviderFailure, type ProviderRequest } from "@codemugs/model-gateway";
+import type * as AnthropicModule from "@codemugs/model-provider-anthropic";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { KEY, PAID } from "./dialects.js";
 import { runLiveCheck } from "./live-check.js";
-import type * as SchemaModule from "./schema.js";
 import { answer, closeServers, fakeApi, message } from "./test-server.js";
 
-// An adapter that sends every schema as it is, the record included, which is the mistake that the last
+// An Anthropic adapter that sends every schema as it is, the record included, which is the mistake that the last
 // step of the check exists to find. The check must say so, and must not take such an adapter for a good one.
-vi.mock("./schema.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof SchemaModule>()),
-  toProviderSchema: (schema: unknown) => schema,
-}));
-
-// Made of pieces, so that no scanner takes it for a key; it is not one.
-const KEY = ["a", "key", "for", "the", "tests", "of", "the", "check", "5555555555"].join("-");
-const PRICE = { inputMicrosPerMillionTokens: 15_000_000, outputMicrosPerMillionTokens: 75_000_000 };
+vi.mock("@codemugs/model-provider-anthropic", async (importOriginal) => {
+  const original = await importOriginal<typeof AnthropicModule>();
+  return {
+    ...original,
+    createAnthropicProvider: (options: AnthropicModule.AnthropicProviderOptions) => ({
+      name: "anthropic",
+      model: options.model,
+      capabilities: {
+        maxContextTokens: options.maxContextTokens,
+        maxOutputTokens: options.maxOutputTokens,
+        structuredOutput: "native" as const,
+      },
+      price: options.price,
+      async complete(request: ProviderRequest) {
+        const send = options.fetch ?? globalThis.fetch;
+        const response = await send(`${options.baseUrl ?? ""}/v1/messages`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-api-key": options.apiKey.reveal() },
+          body: JSON.stringify({
+            model: options.model,
+            max_tokens: request.maxOutputTokens,
+            messages: [{ role: "user", content: request.user }],
+            output_config: { format: { type: "json_schema", schema: request.jsonSchema } },
+          }),
+          signal: request.signal,
+        });
+        if (response.status === 401) throw new ProviderFailure("rejected");
+        if (!response.ok) throw new ProviderFailure("rejected");
+        const body = (await response.json()) as {
+          content: { text: string }[];
+          usage: { input_tokens: number; output_tokens: number };
+        };
+        return {
+          text: body.content[0]?.text ?? "",
+          inputTokens: body.usage.input_tokens,
+          outputTokens: body.usage.output_tokens,
+          finish: "stop" as const,
+        };
+      },
+    }),
+  };
+});
 
 afterEach(closeServers);
 
@@ -44,9 +80,10 @@ async function checkAgainst(recordStatus: number, recordBody: unknown): Promise<
   });
   const lines: string[] = [];
   await runLiveCheck({
+    provider: "anthropic",
     apiKey: new Secret(KEY),
     model: "a-model",
-    price: PRICE,
+    price: PAID,
     baseUrl: api.url,
     out: (line) => lines.push(line),
   });

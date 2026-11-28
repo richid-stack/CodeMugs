@@ -1,0 +1,65 @@
+import type { Secret } from "@codemugs/configuration";
+import type { ModelProvider, ProviderPrice } from "@codemugs/model-gateway";
+import { createAnthropicProvider } from "@codemugs/model-provider-anthropic";
+import {
+  createGeminiProvider,
+  createGroqProvider,
+  type StructuredOutput,
+} from "@codemugs/model-provider-openai-compatible";
+
+/** The providers that the check knows how to reach. Adding one is a line here and a settings case in `config.ts`. */
+export const LIVE_PROVIDERS = ["anthropic", "groq", "gemini"] as const;
+export type LiveProviderKind = (typeof LIVE_PROVIDERS)[number];
+
+export function isLiveProviderKind(text: unknown): text is LiveProviderKind {
+  return typeof text === "string" && (LIVE_PROVIDERS as readonly string[]).includes(text);
+}
+
+export interface LiveProviderSettings {
+  readonly apiKey: Secret;
+  readonly model: string;
+  readonly price: ProviderPrice;
+  /** Only for the OpenAI-compatible providers. Default: the adapter's own, `json_object`. */
+  readonly structuredOutput?: StructuredOutput | undefined;
+  /** Where the API is. Only a test changes this. */
+  readonly baseUrl?: string | undefined;
+  readonly fetch: typeof globalThis.fetch;
+}
+
+/**
+ * The provider as the check sends to it. A free tier is given **no data classes** (`[]`): the check
+ * sends the platform's own synthetic text and nothing else, and the gateway would refuse anything
+ * more (ADR 0044).
+ */
+export function makeLiveProvider(
+  kind: LiveProviderKind,
+  settings: LiveProviderSettings,
+): ModelProvider {
+  const { apiKey, model, price, baseUrl, fetch } = settings;
+  const where = baseUrl === undefined ? {} : { baseUrl };
+  if (kind === "anthropic") {
+    return createAnthropicProvider({
+      apiKey,
+      model,
+      price,
+      maxContextTokens: 200_000,
+      maxOutputTokens: 1_000,
+      ...where,
+      fetch,
+    });
+  }
+  const common = {
+    apiKey,
+    model,
+    price,
+    maxContextTokens: 100_000,
+    maxOutputTokens: 1_000,
+    dataClasses: [],
+    ...(settings.structuredOutput === undefined
+      ? {}
+      : { structuredOutput: settings.structuredOutput }),
+    ...where,
+    fetch,
+  };
+  return kind === "groq" ? createGroqProvider(common) : createGeminiProvider(common);
+}
