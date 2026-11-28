@@ -311,6 +311,21 @@ importers:
         specifier: workspace:*
         version: link:../model-gateway
 
+  packages/model-provider-openai-compatible:
+    dependencies:
+      '@codemugs/configuration':
+        specifier: workspace:*
+        version: link:../configuration
+      '@codemugs/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      '@codemugs/model-provider-http':
+        specifier: workspace:*
+        version: link:../model-provider-http
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/storage:
     dependencies:
       pg:

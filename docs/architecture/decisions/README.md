@@ -46,5 +46,6 @@
 | [0042](0042-a-budget-ledger-in-postgresql.md)                      | A budget ledger in PostgreSQL                                                      | Accepted for the part built  |
 | [0043](0043-an-adapter-for-the-anthropic-messages-api.md)          | An adapter for the Anthropic Messages API                                          | Accepted for the part built  |
 | [0044](0044-a-providers-terms-for-data.md)                         | A provider's terms for data, apart from the organisation's policy                  | Accepted                     |
+| [0045](0045-an-adapter-for-openai-compatible-endpoints.md)         | An adapter for OpenAI-compatible endpoints                                         | Accepted for the part built  |
 
 See [0001](0001-record-architecture-decisions.md) for the format and when to write one.

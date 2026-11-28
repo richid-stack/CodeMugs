@@ -1,6 +1,6 @@
 # @codemugs/model-provider-http
 
-**Status:** Phase 1 · Foundation, step 8. Built and tested; shared by the adapters for model providers that are reached over HTTPS ([ADR 0043](../../docs/architecture/decisions/0043-an-adapter-for-the-anthropic-messages-api.md), ADR 0045, planned). Nothing outside those adapters uses it.
+**Status:** Phase 1 · Foundation, step 8. Built and tested; shared by the adapters for model providers that are reached over HTTPS ([ADR 0043](../../docs/architecture/decisions/0043-an-adapter-for-the-anthropic-messages-api.md), [ADR 0045](../../docs/architecture/decisions/0045-an-adapter-for-openai-compatible-endpoints.md)). Nothing outside those adapters uses it.
 
 The part of an adapter that is the same whatever the provider: **how a request is sent, and how what comes back is told apart.** It knows nothing of any provider's request or answer, holds no key (the caller gives it the headers, and they go nowhere but the request), and never lets out what the provider said.
 
