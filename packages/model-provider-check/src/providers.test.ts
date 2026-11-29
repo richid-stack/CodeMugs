@@ -69,17 +69,20 @@ describe("the providers that the check can reach", () => {
     );
   });
 
-  it("asks a free tier for JSON as a JSON object unless told otherwise, and hands over the schema when told to", async () => {
-    for (const kind of ["groq", "gemini"] as const) {
-      const plain = JSON.parse((await sendOne(kind)).body) as { response_format: { type: string } };
-      expect(plain.response_format.type).toBe("json_object");
-      const native = JSON.parse(
-        (await sendOne(kind, { structuredOutput: "json_schema" })).body,
-      ) as {
-        response_format: { type: string };
-      };
-      expect(native.response_format.type).toBe("json_schema");
-    }
+  it("asks Groq for a JSON object and Gemini for the schema unless told otherwise, and does as it is told", async () => {
+    const typeOf = async (
+      kind: "groq" | "gemini",
+      structuredOutput?: "json_object" | "json_schema",
+    ): Promise<string> =>
+      (
+        JSON.parse(
+          (await sendOne(kind, structuredOutput === undefined ? {} : { structuredOutput })).body,
+        ) as { response_format: { type: string } }
+      ).response_format.type;
+    expect(await typeOf("groq")).toBe("json_object");
+    expect(await typeOf("gemini")).toBe("json_schema");
+    expect(await typeOf("groq", "json_schema")).toBe("json_schema");
+    expect(await typeOf("gemini", "json_object")).toBe("json_object");
   });
 
   it("asks a free tier to think a certain amount only when it is told to", async () => {

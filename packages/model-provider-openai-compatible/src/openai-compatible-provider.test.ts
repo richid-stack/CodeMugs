@@ -578,6 +578,32 @@ describe("Groq and the Gemini API", () => {
     ]);
   });
 
+  it("ask Groq for a JSON object and the Gemini API for the schema, unless they are told otherwise", async () => {
+    const formats = async (
+      make: typeof createGroqProvider,
+      extra: { structuredOutput?: "json_object" | "json_schema" | undefined } = {},
+    ): Promise<string> => {
+      const api = await respondWith(completion());
+      await make({ ...rest, baseUrl: api.url, ...extra }).complete(request());
+      const sent = JSON.parse(api.seen[0]?.body ?? "{}") as { response_format: { type: string } };
+      return sent.response_format.type;
+    };
+    expect(await formats(createGroqProvider)).toBe("json_object");
+    expect(await formats(createGeminiProvider)).toBe("json_schema");
+    expect(await formats(createGroqProvider, { structuredOutput: "json_schema" })).toBe(
+      "json_schema",
+    );
+    expect(await formats(createGeminiProvider, { structuredOutput: "json_object" })).toBe(
+      "json_object",
+    );
+    // Said as nothing is not said.
+    expect(await formats(createGeminiProvider, { structuredOutput: undefined })).toBe(
+      "json_schema",
+    );
+    expect(createGeminiProvider({ ...rest }).capabilities.structuredOutput).toBe("native");
+    expect(createGroqProvider({ ...rest }).capabilities.structuredOutput).toBe("prompted");
+  });
+
   it("still need their terms and their price said, as every adapter does", () => {
     expect(() =>
       createGroqProvider({ ...rest, dataClasses: undefined as unknown as DataClass[] }),
