@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Secret } from "@codemugs/configuration";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Dialect, DIALECTS, KEY, PAID } from "./dialects.js";
 import { runLiveCheck } from "./live-check.js";
-import { answer, closeServers, fakeApi } from "./test-server.js";
+import { answer, closeServers, completion, fakeApi } from "./test-server.js";
 
 afterEach(closeServers);
 
@@ -14,6 +14,8 @@ function behaving(
     badKeyAccepted?: boolean;
     constrained?: (response: ServerResponse) => void;
     noCutOff?: boolean;
+    /** Refuses an answer that is cut short with a 400, as Groq does, instead of reporting it as cut short. */
+    cutOffRefused?: string;
     /** Answers every request with this status and body, once the key has been checked. */
     always?: { status: number; body: unknown };
   } = {},
@@ -36,7 +38,9 @@ function behaving(
       if (overrides.noCutOff === true || d.limit(seen.body) > 20) {
         // An answer that fits in what was allowed is not cut short, and costs what it used.
         d.used(response, '{"story":"short"}', 20, Math.min(3, d.limit(seen.body)));
-      } else d.cutOff(response, '{"story":"Once');
+      } else if (overrides.cutOffRefused !== undefined)
+        d.refuse(response, 400, overrides.cutOffRefused);
+      else d.cutOff(response, '{"story":"Once');
     } else d.text(response, "{}");
   };
 }
@@ -290,5 +294,143 @@ describe("the live check of a free tier, as it is asked to ask for JSON", () => 
       out: (line) => lines.push(line),
     });
     expect(result.passed).toBe(true);
+  });
+});
+
+describe("the live check of a provider that refuses an answer that is cut short", () => {
+  const groq = DIALECTS.find((d) => d.provider === "groq");
+  if (groq === undefined) throw new Error("the dialects have no groq");
+  const REFUSAL = "Failed to validate JSON. Please adjust your prompt.";
+
+  it("accepts the refusal as how the provider says cut short, and says so, when the request was good", async () => {
+    const api = await fakeApi(behaving(groq, { cutOffRefused: REFUSAL }));
+    const { lines, result } = await check(groq, api.url);
+    expect(result.passed).toBe(true);
+    expect(
+      lines.some((line) => line.includes("ok  ") && line.includes("refused as not complete")),
+    ).toBe(true);
+  });
+
+  it("does not accept a refusal when the request was not shown to be good by the steps before", async () => {
+    // Every request after the key is checked is refused, so nothing shows the request to be good.
+    const api = await fakeApi(
+      behaving(groq, { always: { status: 400, body: { error: { message: REFUSAL } } } }),
+    );
+    const { result } = await check(groq, api.url);
+    expect(result.steps.map((step) => step.ok)).toEqual([true, false, false, false]);
+  });
+
+  it("does not accept a refusal when only the step before it failed", async () => {
+    const api = await fakeApi(
+      behaving(groq, {
+        cutOffRefused: REFUSAL,
+        constrained: (response) => {
+          groq.refuse(response, 400, "bad schema");
+        },
+      }),
+    );
+    const { result } = await check(groq, api.url);
+    expect(result.steps.map((step) => step.ok)).toEqual([true, true, false, false]);
+  });
+
+  it("does not accept a refusal when only the first of the two steps before it failed", async () => {
+    const api = await fakeApi((request, response, seen) => {
+      if (groq.names(seen.body).includes("word") && groq.hasKey(request)) {
+        groq.refuse(response, 400, "bad request");
+      } else behaving(groq, { cutOffRefused: REFUSAL })(request, response, seen);
+    });
+    const { result } = await check(groq, api.url);
+    expect(result.steps.map((step) => step.ok)).toEqual([true, false, true, false]);
+  });
+
+  it("does not need the check of the bad key to have passed to take the request for good", async () => {
+    const api = await fakeApi(behaving(groq, { badKeyAccepted: true, cutOffRefused: REFUSAL }));
+    const { result } = await check(groq, api.url);
+    expect(result.steps.map((step) => step.ok)).toEqual([false, true, true, true]);
+  });
+
+  it("does not accept a failure that is not a refusal, even when the request was good", async () => {
+    // The cut-off answer is a 503 here, which is an outage and not how any provider says cut short.
+    const down = await fakeApi((request, response, seen) => {
+      const names = groq.names(seen.body);
+      if (names.includes("story")) answer(response, 503, "");
+      else behaving(groq)(request, response, seen);
+    });
+    const { result } = await check(groq, down.url);
+    expect(result.steps.map((step) => step.ok)).toEqual([true, true, true, false]);
+  });
+});
+
+describe("the live check, when an answer does not fit its schema", () => {
+  it("prints the answer, cut and with the key taken out, because it is the thing to read", async () => {
+    for (const d of DIALECTS) {
+      const api = await fakeApi(
+        behaving(d, {
+          constrained: (response) => {
+            d.text(
+              response,
+              `{"title":"Blue","score":70,"tags":["a"],"note":"${KEY}${"x".repeat(900)}"}`,
+            );
+          },
+        }),
+      );
+      const { lines, result } = await check(d, api.url);
+      expect(result.steps[2]?.ok).toBe(false);
+      const printed = lines.find((line) => line.includes("the answer that did not fit"));
+      // The reply is inside the provider's own envelope, so its quotes are escaped.
+      expect(printed).toMatch(/score\\?":70/);
+      expect(printed).toContain("[key]");
+      expect(printed).not.toContain(KEY);
+      expect((printed ?? "").length).toBeLessThan(700);
+      expect(lines.filter((line) => line.includes("the answer that did not fit"))).toHaveLength(1);
+    }
+  });
+
+  it("prints nothing of the sort when a step fails in another way", async () => {
+    const api = await fakeApi(
+      behaving(DIALECTS[1] as Dialect, { always: { status: 503, body: "" } }),
+    );
+    const { lines } = await check(DIALECTS[1] as Dialect, api.url);
+    expect(lines.some((line) => line.includes("the answer that did not fit"))).toBe(false);
+  });
+
+  it("prints nothing of the sort for an answer that was refused, though it has an answer to show", async () => {
+    const groq = DIALECTS[1] as Dialect;
+    const api = await fakeApi((request, response, seen) => {
+      if (groq.hasKey(request) && groq.names(seen.body).includes("word")) {
+        answer(
+          response,
+          200,
+          completion({
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "" },
+                finish_reason: "content_filter",
+              },
+            ],
+          }),
+        );
+      } else behaving(groq)(request, response, seen);
+    });
+    const { lines, result } = await check(groq, api.url);
+    expect(result.steps[1]?.ok).toBe(false);
+    expect(lines.some((line) => line.includes("the answer that did not fit"))).toBe(false);
+  });
+
+  it("says how long each step took, in seconds", async () => {
+    // Each look at the clock is a second later than the one before.
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
+    try {
+      const api = await fakeApi(behaving(DIALECTS[1] as Dialect));
+      const { lines } = await check(DIALECTS[1] as Dialect, api.url);
+      const steps = lines.filter((line) => line.startsWith("  ok  "));
+      expect(steps).toHaveLength(4);
+      for (const line of steps) expect(line).toMatch(/ \[\d+\.0s\]$/);
+      expect(steps.some((line) => line.endsWith(" [1.0s]"))).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

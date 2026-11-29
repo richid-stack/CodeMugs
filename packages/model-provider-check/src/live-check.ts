@@ -80,18 +80,23 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
   const key = options.apiKey.reveal();
   const cap = options.capMicros ?? 200_000;
   let requests = 0;
+  let lastAnswer = "";
 
-  /** The real fetch, which counts its requests and says what the provider said about a refusal. */
+  /**
+   * The real fetch, which counts its requests, says what the provider said about a refusal, and keeps what it
+   * answered last. The text is the model's reply to the check's own synthetic prompts, cut and with the key
+   * taken out, and is only printed when the answer did not fit its schema, which is when it is the thing to read.
+   */
   const watched: typeof globalThis.fetch = async (input, init) => {
     requests += 1;
     const response = await globalThis.fetch(input, init);
-    if (response.status >= 400) {
-      try {
-        const text = (await response.clone().text()).slice(0, 600).split(key).join("[key]");
+    try {
+      const text = (await response.clone().text()).slice(0, 600).split(key).join("[key]");
+      if (response.status >= 400)
         out(`      the provider answered ${String(response.status)}: ${text}`);
-      } catch {
-        // What it said is a help, not a need.
-      }
+      else lastAnswer = text;
+    } catch {
+      // What it said is a help, not a need.
     }
     return response;
   };
@@ -122,17 +127,22 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
   const step = async (name: string, work: () => Promise<string>): Promise<void> => {
     let ok = false;
     let detail: string;
+    const started = Date.now();
     try {
       detail = await work();
       ok = true;
     } catch (error) {
+      if (error instanceof ModelError && error.code === "output_invalid") {
+        out(`      the answer that did not fit: ${lastAnswer}`);
+      }
       detail =
         error instanceof Error && error.name === "CheckFailed"
           ? error.message
           : describeFailure(error);
     }
     steps.push({ name, ok });
-    out(`  ${ok ? "ok  " : "FAIL"} ${name}${detail === "" ? "" : ` (${detail})`}`);
+    const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    out(`  ${ok ? "ok  " : "FAIL"} ${name}${detail === "" ? "" : ` (${detail})`} [${seconds}s]`);
   };
   const expectThat = (condition: boolean, what: string): void => {
     if (!condition) {
@@ -195,11 +205,17 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
         5,
       );
     } catch (error) {
-      expectThat(
-        error instanceof ModelError && error.code === "output_truncated",
-        `expected output_truncated, got ${describeFailure(error)}`,
-      );
-      return "output_truncated";
+      const code = error instanceof ModelError ? error.code : undefined;
+      if (code === "output_truncated") return "output_truncated";
+      // Groq answers a structured answer that ran out of tokens with a 400 (`json_validate_failed`), which
+      // the adapter reports as provider_rejected (ADR 0046, decision 8). Such an answer is not taken for a
+      // complete one, and the same request was shown to be good by the two steps before it, so a refusal is
+      // accepted as how the provider says "cut short", and is said to be that.
+      const requestIsGood = steps.slice(1, 3).every((s) => s.ok);
+      if (code === "provider_rejected" && requestIsGood) {
+        return "provider_rejected: refused as not complete, as the provider reports a cut-short answer";
+      }
+      expectThat(false, `expected output_truncated, got ${describeFailure(error)}`);
     }
     expectThat(false, "an answer of five tokens was not cut short");
     return "";

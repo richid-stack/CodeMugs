@@ -2,7 +2,7 @@
 
 A check, run by hand, of a model provider's **real** API: does the provider accept what the adapter sends, and does what it answers have the shape that the adapter reads? It is for the three providers that exist: Anthropic, Groq and the Gemini API.
 
-**Status:** Phase 1 · Foundation, step 8, part eight ([ADR 0046](../../docs/architecture/decisions/0046-one-live-check-for-every-provider.md)). Tested against stand-in servers on this machine that speak each provider's dialect. **Not run against any real API**: that needs a key for each provider, and nothing has been sent to any of them.
+**Status:** Phase 1 · Foundation, step 8, part eight ([ADR 0046](../../docs/architecture/decisions/0046-one-live-check-for-every-provider.md)). Tested against stand-in servers on this machine that speak each provider's dialect, and **run by hand against Groq and the Gemini API on 2026-11-29** (what it showed is in ADR 0046, decision 8). **Not run against Anthropic**: there is no key for it.
 
 ## What it asks
 
