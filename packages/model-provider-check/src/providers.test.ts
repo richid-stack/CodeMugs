@@ -18,7 +18,10 @@ const SCHEMA = { type: "object", properties: { word: { type: "string" } }, requi
 
 async function sendOne(
   kind: (typeof LIVE_PROVIDERS)[number],
-  extra: { structuredOutput?: "json_object" | "json_schema" } = {},
+  extra: {
+    structuredOutput?: "json_object" | "json_schema";
+    reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high";
+  } = {},
 ): Promise<{ name: string; url: string; body: string }> {
   const seen = recorded();
   const provider = makeLiveProvider(kind, {
@@ -76,6 +79,18 @@ describe("the providers that the check can reach", () => {
         response_format: { type: string };
       };
       expect(native.response_format.type).toBe("json_schema");
+    }
+  });
+
+  it("asks a free tier to think a certain amount only when it is told to", async () => {
+    for (const kind of ["groq", "gemini"] as const) {
+      const plain = JSON.parse((await sendOne(kind)).body) as Record<string, unknown>;
+      expect(plain).not.toHaveProperty("reasoning_effort");
+      const low = JSON.parse((await sendOne(kind, { reasoningEffort: "low" })).body) as Record<
+        string,
+        unknown
+      >;
+      expect(low["reasoning_effort"]).toBe("low");
     }
   });
 

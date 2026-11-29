@@ -4,6 +4,7 @@ import { createAnthropicProvider } from "@codemugs/model-provider-anthropic";
 import {
   createGeminiProvider,
   createGroqProvider,
+  type ReasoningEffort,
   type StructuredOutput,
 } from "@codemugs/model-provider-openai-compatible";
 
@@ -21,6 +22,8 @@ export interface LiveProviderSettings {
   readonly price: ProviderPrice;
   /** Only for the OpenAI-compatible providers. Default: the adapter's own, `json_object`. */
   readonly structuredOutput?: StructuredOutput | undefined;
+  /** Only for the OpenAI-compatible providers. Default: not sent, and the model's own default applies. */
+  readonly reasoningEffort?: ReasoningEffort | undefined;
   /** Where the API is. Only a test changes this. */
   readonly baseUrl?: string | undefined;
   readonly fetch: typeof globalThis.fetch;
@@ -58,6 +61,9 @@ export function makeLiveProvider(
     ...(settings.structuredOutput === undefined
       ? {}
       : { structuredOutput: settings.structuredOutput }),
+    ...(settings.reasoningEffort === undefined
+      ? {}
+      : { reasoningEffort: settings.reasoningEffort }),
     ...where,
     fetch,
   };

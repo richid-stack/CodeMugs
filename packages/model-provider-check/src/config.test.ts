@@ -48,7 +48,9 @@ describe("the settings of the check, from the environment", () => {
       CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: "70",
       CODEMUGS_MODEL_CHECK_CAP_MICROS: "0",
       CODEMUGS_MODEL_STRUCTURED_OUTPUT: "json_schema",
+      CODEMUGS_MODEL_REASONING_EFFORT: "low",
     });
+    expect(settings.reasoningEffort).toBe("low");
     expect(settings.price).toEqual({
       inputMicrosPerMillionTokens: 50,
       outputMicrosPerMillionTokens: 70,
@@ -67,7 +69,9 @@ describe("the settings of the check, from the environment", () => {
       CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: "",
       CODEMUGS_MODEL_CHECK_CAP_MICROS: "",
       CODEMUGS_MODEL_STRUCTURED_OUTPUT: "",
+      CODEMUGS_MODEL_REASONING_EFFORT: "",
     });
+    expect(settings.reasoningEffort).toBeUndefined();
     expect(settings.price.inputMicrosPerMillionTokens).toBe(0);
     expect(settings.capMicros).toBe(200_000);
     expect(settings.structuredOutput).toBeUndefined();
@@ -111,6 +115,11 @@ describe("the settings of the check, from the environment", () => {
       "CODEMUGS_MODEL_CHECK_CAP_MICROS is not a whole number",
     ],
     [
+      "CODEMUGS_MODEL_REASONING_EFFORT",
+      "extreme",
+      "CODEMUGS_MODEL_REASONING_EFFORT is not one of none, minimal, low, medium, high",
+    ],
+    [
       "CODEMUGS_MODEL_STRUCTURED_OUTPUT",
       "strict",
       "CODEMUGS_MODEL_STRUCTURED_OUTPUT is not json_object or json_schema",
@@ -130,7 +139,18 @@ describe("the settings of the check, from the environment", () => {
       ok: false,
       error: "CODEMUGS_MODEL_STRUCTURED_OUTPUT is only for groq and gemini",
     });
+    expect(
+      readSettings({
+        ...GOOD,
+        CODEMUGS_MODEL_PROVIDER: "anthropic",
+        CODEMUGS_MODEL_REASONING_EFFORT: "low",
+      }),
+    ).toEqual({
+      ok: false,
+      error: "CODEMUGS_MODEL_REASONING_EFFORT is only for groq and gemini",
+    });
     for (const error of [
+      readSettings({ ...GOOD, CODEMUGS_MODEL_REASONING_EFFORT: KEY }),
       readSettings({ ...GOOD, CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: KEY }),
       readSettings({ ...GOOD, CODEMUGS_MODEL_PROVIDER: KEY }),
       readSettings({ ...GOOD, CODEMUGS_MODEL_STRUCTURED_OUTPUT: KEY }),

@@ -34,7 +34,8 @@ const gateway = createModelGateway({ providers: [groq], policy, budget });
 - **One request, one answer.** No retry, failover, accounting or policy: the gateway does those. The transport is shared with the Anthropic adapter ([`@codemugs/model-provider-http`](../model-provider-http/README.md)): no redirect is followed, an answer is read up to 4 MiB, and what the provider said is never kept: an error is a kind or a fixed sentence.
 - **Two ways to ask for JSON.** `json_object` (the default) asks for a JSON object and puts the schema in the instructions, which is what providers with a JSON mode have in common; `json_schema` hands the schema to the provider as `response_format`, for a model that is known to take it. The gateway checks the answer against the schema in either case.
 - **The price, the data classes and the address are required**, never guessed.
-- **Thinking is taken off.** A model that reasons between `<think>` and `</think>` at the start of its answer has that block removed, once, and nothing else.
+- **Thinking is taken off, and counted.** A model that reasons between `<think>` and `</think>` at the start of its answer has that block removed, once, and nothing else. The tokens that it spent thinking are billed as output, and some providers (the Gemini API) count them only in the total, so the output is the larger of `completion_tokens` and `total_tokens` less `prompt_tokens`.
+- **`reasoningEffort`** (`none`, `minimal`, `low`, `medium`, `high`) is sent as `reasoning_effort` only when it is set. Not every model takes it, so it is a setting and not a default.
 - **Every failure is one of four kinds**, by whether it can have been billed. A 500 that does not say what it was is counted as a timeout, because it cannot be ruled out.
 - The key is a `Secret`, stays in a closure, and is a header and nothing else.
 

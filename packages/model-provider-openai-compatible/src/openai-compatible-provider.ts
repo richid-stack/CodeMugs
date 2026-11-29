@@ -40,6 +40,15 @@ export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta
  */
 export type StructuredOutput = "json_object" | "json_schema";
 
+/**
+ * How much the model is asked to think before it answers (`reasoning_effort`), where the provider has the
+ * setting. Thinking spends the tokens that the answer is allowed and is billed as output, so a deployment
+ * that wants a small, predictable answer turns it down. **Absent: the setting is not sent**, and the
+ * model's own default applies, which for some models is a lot.
+ */
+export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high";
+const EFFORTS: ReadonlySet<string> = new Set(["none", "minimal", "low", "medium", "high"]);
+
 export interface OpenAiCompatibleOptions {
   readonly apiKey: Secret;
   /** The model's name, as the provider spells it (`openai/gpt-oss-20b`, `gemini-2.5-flash`). */
@@ -66,6 +75,8 @@ export interface OpenAiCompatibleOptions {
   readonly structuredOutput?: StructuredOutput;
   /** What the limit on the answer's length is called: `max_completion_tokens` (the default, which is the current name) or `max_tokens`. */
   readonly maxTokensField?: "max_completion_tokens" | "max_tokens";
+  /** Default: not sent. Not every model or provider takes it, so it is a setting and not a default. */
+  readonly reasoningEffort?: ReasoningEffort;
   readonly fetch?: typeof globalThis.fetch;
 }
 
@@ -88,6 +99,7 @@ const Completion = z
       .object({
         prompt_tokens: z.number().int().nonnegative(),
         completion_tokens: z.number().int().nonnegative(),
+        total_tokens: z.number().int().nonnegative().nullish(),
       })
       .loose(),
   })
@@ -119,7 +131,8 @@ function checkOptions(options: OpenAiCompatibleOptions, key: string): void {
       options.structuredOutput !== "json_schema") ||
     (options.maxTokensField !== undefined &&
       options.maxTokensField !== "max_completion_tokens" &&
-      options.maxTokensField !== "max_tokens")
+      options.maxTokensField !== "max_tokens") ||
+    (options.reasoningEffort !== undefined && !EFFORTS.has(options.reasoningEffort))
   ) {
     throw new RangeError("the model provider's settings are not valid");
   }
@@ -174,7 +187,15 @@ function responseFrom(body: string): ProviderResponse {
   const [choice] = parsed.data.choices;
   if (choice === undefined) throw new UnusableAnswer();
   // Counts that are whole, safe numbers: the schema above is what says so.
-  const { prompt_tokens: inputTokens, completion_tokens: outputTokens } = parsed.data.usage;
+  const {
+    prompt_tokens: inputTokens,
+    completion_tokens: completed,
+    total_tokens: total,
+  } = parsed.data.usage;
+  // Some providers leave the tokens that the model spent thinking out of `completion_tokens` and count
+  // them only in the total (the Gemini API does), and they are billed as output. The larger count is
+  // the one that is used, which can only over-charge.
+  const outputTokens = Math.max(completed, (total ?? 0) - inputTokens);
   return {
     text: withoutThinking(choice.message.content ?? ""),
     inputTokens,
@@ -192,6 +213,7 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
   const model = options.model;
   const mode = options.structuredOutput ?? "json_object";
   const limitField = options.maxTokensField ?? "max_completion_tokens";
+  const effort = options.reasoningEffort;
 
   return {
     name: options.name ?? "openai-compatible",
@@ -233,6 +255,7 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
             mode === "json_schema"
               ? { type: "json_schema", json_schema: { name: "answer", schema } }
               : { type: "json_object" },
+          ...(effort === undefined ? {} : { reasoning_effort: effort }),
         }),
         signal: request.signal,
         kindOf500,

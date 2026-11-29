@@ -39,6 +39,11 @@ on:
         options:
           - json_object
           - json_schema
+      reasoning_effort:
+        description: For Groq and Gemini, how much the model is asked to think (none, minimal, low, medium or high). Empty sends nothing, and the model's own default applies
+        required: false
+        default: ""
+        type: string
       input_micros_per_million:
         description: Upper bound for the price of input, in millionths of a US dollar for a million tokens. Empty is 0 for Groq and Gemini, 15000000 for Anthropic
         required: false
@@ -90,6 +95,7 @@ jobs:
           CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_GROQ_API_KEY }}
           CODEMUGS_MODEL_NAME: ${{ inputs.model }}
           CODEMUGS_MODEL_STRUCTURED_OUTPUT: ${{ inputs.structured_output }}
+          CODEMUGS_MODEL_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
           CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
           CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
           CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
@@ -101,6 +107,7 @@ jobs:
           CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_GEMINI_API_KEY }}
           CODEMUGS_MODEL_NAME: ${{ inputs.model }}
           CODEMUGS_MODEL_STRUCTURED_OUTPUT: ${{ inputs.structured_output }}
+          CODEMUGS_MODEL_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
           CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
           CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
           CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
