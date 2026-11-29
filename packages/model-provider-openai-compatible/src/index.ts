@@ -6,5 +6,6 @@ export {
   createOpenAiCompatibleProvider,
   type OpenAiCompatibleOptions,
   type PresetOptions,
+  type ReasoningEffort,
   type StructuredOutput,
 } from "./openai-compatible-provider.js";

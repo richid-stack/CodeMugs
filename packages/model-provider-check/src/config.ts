@@ -1,6 +1,6 @@
 import { Secret } from "@codemugs/configuration";
 import type { ProviderPrice } from "@codemugs/model-gateway";
-import type { StructuredOutput } from "@codemugs/model-provider-openai-compatible";
+import type { ReasoningEffort, StructuredOutput } from "@codemugs/model-provider-openai-compatible";
 import { isLiveProviderKind, LIVE_PROVIDERS, type LiveProviderKind } from "./providers.js";
 
 /**
@@ -16,6 +16,7 @@ export interface Settings {
   readonly price: ProviderPrice;
   readonly capMicros: number;
   readonly structuredOutput?: StructuredOutput;
+  readonly reasoningEffort?: ReasoningEffort;
 }
 
 export type SettingsResult =
@@ -34,6 +35,8 @@ const FREE_PRICE: ProviderPrice = {
   inputMicrosPerMillionTokens: 0,
   outputMicrosPerMillionTokens: 0,
 };
+
+const EFFORTS: readonly ReasoningEffort[] = ["none", "minimal", "low", "medium", "high"];
 
 function whole(env: Environment, name: string, fallback: number): number | undefined {
   const text = env[name];
@@ -86,6 +89,18 @@ export function readSettings(env: Environment): SettingsResult {
     structuredOutput = mode;
   }
 
+  const effort = env["CODEMUGS_MODEL_REASONING_EFFORT"];
+  let reasoningEffort: ReasoningEffort | undefined;
+  if (effort !== undefined && effort !== "") {
+    if (!EFFORTS.includes(effort as ReasoningEffort)) {
+      return fail(`CODEMUGS_MODEL_REASONING_EFFORT is not one of ${EFFORTS.join(", ")}`);
+    }
+    if (provider === "anthropic") {
+      return fail("CODEMUGS_MODEL_REASONING_EFFORT is only for groq and gemini");
+    }
+    reasoningEffort = effort as ReasoningEffort;
+  }
+
   return {
     ok: true,
     settings: {
@@ -95,6 +110,7 @@ export function readSettings(env: Environment): SettingsResult {
       price: { inputMicrosPerMillionTokens: input, outputMicrosPerMillionTokens: output },
       capMicros,
       ...(structuredOutput === undefined ? {} : { structuredOutput }),
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     },
   };
 }

@@ -149,6 +149,17 @@ describe("what it sends", () => {
     expect(body).not.toHaveProperty("max_completion_tokens");
   });
 
+  it("does not ask the model to think a certain amount unless it is told to, and then says how much", async () => {
+    const api = await respondWith(completion());
+    await provider(api.url).complete(request());
+    expect(sentTo(api)).not.toHaveProperty("reasoning_effort");
+    for (const effort of ["none", "minimal", "low", "medium", "high"] as const) {
+      const sent = await respondWith(completion());
+      await provider(sent.url, { reasoningEffort: effort }).complete(request());
+      expect(sentTo(sent)["reasoning_effort"]).toBe(effort);
+    }
+  });
+
   it("sends no system message when there are no instructions in json_schema mode", async () => {
     const api = await respondWith(completion());
     await provider(api.url, { structuredOutput: "json_schema" }).complete(request({ system: "" }));
@@ -259,6 +270,43 @@ describe("what it makes of an answer", () => {
     });
   });
 
+  it("counts the tokens that the model spent thinking as output, when only the total has them", async () => {
+    // The Gemini API: completion_tokens leaves the thinking out, total_tokens has it, and it is billed as output.
+    const api = await respondWith(
+      completion({ usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 420 } }),
+    );
+    expect(await provider(api.url).complete(request())).toMatchObject({
+      inputTokens: 100,
+      outputTokens: 320,
+    });
+  });
+
+  it("takes the completion tokens when the total says no more, or is not there", async () => {
+    for (const usage of [
+      { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      { prompt_tokens: 100, completion_tokens: 20, total_tokens: 90 },
+      { prompt_tokens: 100, completion_tokens: 20, total_tokens: 0 },
+      { prompt_tokens: 100, completion_tokens: 20, total_tokens: null },
+      { prompt_tokens: 100, completion_tokens: 20 },
+    ]) {
+      const api = await respondWith(completion({ usage }));
+      expect(await provider(api.url).complete(request())).toMatchObject({
+        inputTokens: 100,
+        outputTokens: 20,
+      });
+    }
+  });
+
+  it("counts no output for an answer of no tokens, whether or not there is a total", async () => {
+    for (const usage of [
+      { prompt_tokens: 100, completion_tokens: 0 },
+      { prompt_tokens: 100, completion_tokens: 0, total_tokens: 100 },
+    ]) {
+      const api = await respondWith(completion({ usage }));
+      expect(await provider(api.url).complete(request())).toMatchObject({ outputTokens: 0 });
+    }
+  });
+
   it("is an answer that cannot be used, which may have been billed, when it is not what it should be", async () => {
     const good = completion();
     const bodies: unknown[] = [
@@ -281,6 +329,10 @@ describe("what it makes of an answer", () => {
       { ...good, usage: { prompt_tokens: "1", completion_tokens: 1 } },
       { ...good, usage: { prompt_tokens: 2 ** 60, completion_tokens: 1 } },
       { ...good, usage: { prompt_tokens: 1, completion_tokens: 2 ** 60 } },
+      { ...good, usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 ** 60 } },
+      { ...good, usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: -1 } },
+      { ...good, usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2.5 } },
+      { ...good, usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: "2" } },
     ];
     for (const body of bodies) {
       const api = await respondWith(body);
@@ -429,6 +481,8 @@ describe("what it says about itself", () => {
       { dataClasses: "source_code" as unknown as readonly DataClass[] },
       { structuredOutput: "free" as unknown as "json_object" },
       { maxTokensField: "limit" as unknown as "max_tokens" },
+      { reasoningEffort: "extreme" as unknown as "high" },
+      { reasoningEffort: "" as unknown as "high" },
     ];
     for (const overrides of bad) {
       let thrown: unknown;
@@ -560,6 +614,18 @@ describe("under the gateway", () => {
     expect(result.value).toEqual({ summary: "ok" });
     expect(result.provider).toBe("openai-compatible");
     expect(result.costMicros).toBe(0);
+  });
+
+  it("prices the thinking of a model whose count of output leaves it out", async () => {
+    const api = await respondWith(
+      completion({ usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_300 } }),
+    );
+    const result = await gatewayFor(api.url, {
+      price: { inputMicrosPerMillionTokens: 150_000, outputMicrosPerMillionTokens: 600_000 },
+    }).call(context, ask);
+    // 1,000 tokens in and 300 out (100 answered, 200 thought, within the 500 that were allowed): 150 and 180 millionths of a dollar.
+    expect(result.outputTokens).toBe(300);
+    expect(result.costMicros).toBe(150 + 180);
   });
 
   it("prices a call from the usage when there is a price", async () => {

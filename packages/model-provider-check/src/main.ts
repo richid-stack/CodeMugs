@@ -20,6 +20,7 @@ const result = await runLiveCheck({
   ...(settings.structuredOutput === undefined
     ? {}
     : { structuredOutput: settings.structuredOutput }),
+  ...(settings.reasoningEffort === undefined ? {} : { reasoningEffort: settings.reasoningEffort }),
   out: (line) => {
     console.log(line);
   },

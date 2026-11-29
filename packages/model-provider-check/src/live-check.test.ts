@@ -247,6 +247,24 @@ describe("the live check of a free tier, as it is asked to ask for JSON", () => 
     }
   });
 
+  it("asks the model to think a certain amount in every request when it is told to", async () => {
+    const api = await fakeApi(behaving(groq));
+    const result = await runLiveCheck({
+      provider: "groq",
+      apiKey: new Secret(KEY),
+      model: "a-model",
+      price: groq.price,
+      baseUrl: api.url,
+      reasoningEffort: "low",
+      out: () => undefined,
+    });
+    expect(result.passed).toBe(true);
+    const efforts = api.seen.map(
+      (note) => (JSON.parse(note.body) as { reasoning_effort?: string }).reasoning_effort,
+    );
+    expect(efforts).toEqual(["low", "low", "low", "low"]);
+  });
+
   it("passes with a model that thinks in its answer, which the adapter takes off", async () => {
     const api = await fakeApi((request, response, seen) => {
       if (!groq.hasKey(request)) groq.refuseKey(response);

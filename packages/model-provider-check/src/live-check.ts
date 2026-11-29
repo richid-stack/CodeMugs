@@ -7,7 +7,7 @@ import {
   ProviderFailure,
   type ProviderPrice,
 } from "@codemugs/model-gateway";
-import type { StructuredOutput } from "@codemugs/model-provider-openai-compatible";
+import type { ReasoningEffort, StructuredOutput } from "@codemugs/model-provider-openai-compatible";
 import { z } from "zod";
 import { makeLiveProvider, type LiveProviderKind } from "./providers.js";
 
@@ -34,6 +34,8 @@ export interface LiveCheckOptions {
   readonly price: ProviderPrice;
   /** How the answer is asked to be JSON, for Groq and Gemini. Default: the adapter's own. */
   readonly structuredOutput?: StructuredOutput;
+  /** For Groq and Gemini, how much the model is asked to think. Default: not sent. */
+  readonly reasoningEffort?: ReasoningEffort;
   /** Where the API is. Only a test changes this. */
   readonly baseUrl?: string;
   /** What the whole check may spend, in millionths of a US dollar. Default 200,000 (20 cents). */
@@ -100,6 +102,7 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
       model: options.model,
       price: options.price,
       structuredOutput: options.structuredOutput,
+      reasoningEffort: options.reasoningEffort,
       baseUrl: options.baseUrl,
       fetch: watched,
     });
