@@ -1,6 +1,6 @@
 # 0045. An adapter for OpenAI-compatible endpoints
 
-- **Status:** Accepted for the part that is built (the adapter, written against the providers' documentation and tested against a stand-in server). **Not run against any real API**: that needs a key for each, which does not exist yet, and nothing has been sent to a provider. Part seven of step 8, on top of [ADR 0043](0043-an-adapter-for-the-anthropic-messages-api.md) and [ADR 0044](0044-a-providers-terms-for-data.md).
+- **Status:** Accepted for the part that is built (the adapter, written against the providers' documentation and tested against a stand-in server). Since 2026-11-29 **run by hand against Groq and the Gemini API** with the live check ([ADR 0046](0046-one-live-check-for-every-provider.md), decision 8), which found the adapter right in what it sends and what it reads, with the open points listed there; synthetic text only. Part seven of step 8, on top of [ADR 0043](0043-an-adapter-for-the-anthropic-messages-api.md) and [ADR 0044](0044-a-providers-terms-for-data.md).
 - **Date:** 2026-11-28
 
 ## Context
