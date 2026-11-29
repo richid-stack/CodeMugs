@@ -305,6 +305,24 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/model-provider-check:
+    dependencies:
+      '@codemugs/configuration':
+        specifier: workspace:*
+        version: link:../configuration
+      '@codemugs/model-gateway':
+        specifier: workspace:*
+        version: link:../model-gateway
+      '@codemugs/model-provider-anthropic':
+        specifier: workspace:*
+        version: link:../model-provider-anthropic
+      '@codemugs/model-provider-openai-compatible':
+        specifier: workspace:*
+        version: link:../model-provider-openai-compatible
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/model-provider-http:
     dependencies:
       '@codemugs/model-gateway':

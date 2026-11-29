@@ -7,14 +7,17 @@ import {
   ProviderFailure,
   type ProviderPrice,
 } from "@codemugs/model-gateway";
+import type { StructuredOutput } from "@codemugs/model-provider-openai-compatible";
 import { z } from "zod";
-import { createAnthropicProvider } from "./anthropic-provider.js";
+import { makeLiveProvider, type LiveProviderKind } from "./providers.js";
 
 /**
- * A check, run by hand, against the real API: does the provider accept what the adapter sends, and
- * does what it answers have the shape that the adapter reads? Everything the adapter was tested for
- * was tested against a stand-in written from the documentation, which can be wrong in the same way
- * as the adapter. This is the only thing that can show it.
+ * A check, run by hand, against the real API of one provider (Anthropic, Groq or the Gemini API): does
+ * the provider accept what the adapter sends, and does what it answers have the shape that the adapter
+ * reads? Everything an adapter was tested for was tested against a stand-in written from the
+ * documentation, which can be wrong in the same way as the adapter. This is the only thing that can
+ * show it. The same steps are asked of every provider, through the gateway, so that what is learned
+ * about one is comparable with the others (ADR 0046).
  *
  * It sends **synthetic text only**, a few hundred tokens in all, under a cap of its own. It prints
  * yes or no for each step and the short codes of a failure, **never the key**. When the provider
@@ -24,10 +27,13 @@ import { createAnthropicProvider } from "./anthropic-provider.js";
  */
 
 export interface LiveCheckOptions {
+  readonly provider: LiveProviderKind;
   readonly apiKey: Secret;
   readonly model: string;
   /** Upper bounds are fine here: they set what a step is reserved for under the cap, and nothing else. */
   readonly price: ProviderPrice;
+  /** How the answer is asked to be JSON, for Groq and Gemini. Default: the adapter's own. */
+  readonly structuredOutput?: StructuredOutput;
   /** Where the API is. Only a test changes this. */
   readonly baseUrl?: string;
   /** What the whole check may spend, in millionths of a US dollar. Default 200,000 (20 cents). */
@@ -89,13 +95,12 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
   };
 
   const make = (apiKey: Secret) =>
-    createAnthropicProvider({
+    makeLiveProvider(options.provider, {
       apiKey,
       model: options.model,
       price: options.price,
-      maxContextTokens: 200_000,
-      maxOutputTokens: 1_000,
-      ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+      structuredOutput: options.structuredOutput,
+      baseUrl: options.baseUrl,
       fetch: watched,
     });
 
@@ -139,7 +144,9 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
       { task: "live-check", instructions, data: [], output, maxOutputTokens },
     );
 
-  out(`Live check of the model provider, model ${options.model}. Synthetic text only.`);
+  out(
+    `Live check of the model provider ${options.provider}, model ${options.model}. Synthetic text only.`,
+  );
 
   await step("a key that is not valid is turned away, and nothing is billed", async () => {
     try {
@@ -164,7 +171,7 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
 
   await step("a call through the gateway gets an answer that fits its schema", async () => {
     // That the answer fits the schema is what the gateway checks: an answer that does not fit is an error here.
-    const result = await ask(WORD, 'Reply with the word "ready" and the count 1.', 100);
+    const result = await ask(WORD, 'Reply with the word "ready" and the count 1.', 400);
     return `${String(result.inputTokens)} tokens in, ${String(result.outputTokens)} out, ${String(result.costMicros)} micros`;
   });
 
@@ -172,7 +179,7 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
     const result = await ask(
       CONSTRAINED,
       'Give a title for the colour blue, the score 7, and the tags ["a"].',
-      200,
+      600,
     );
     return `${String(result.inputTokens)} tokens in, ${String(result.outputTokens)} out`;
   });
@@ -195,24 +202,29 @@ export async function runLiveCheck(options: LiveCheckOptions): Promise<LiveCheck
     return "";
   });
 
-  await step(
-    "a schema that cannot be sent as it means is refused before anything is sent",
-    async () => {
-      const before = requests;
-      try {
-        await ask(RECORD, "Reply with labels.", 50);
-      } catch (error) {
-        expectThat(requests === before, "a request was sent for a schema that was refused");
-        expectThat(
-          error instanceof ModelError && error.code === "provider_rejected",
-          `expected provider_rejected, got ${describeFailure(error)}`,
-        );
-        return "provider_rejected, nothing sent";
-      }
-      expectThat(false, "a schema that cannot be sent was sent");
-      return "";
-    },
-  );
+  // Only the Anthropic adapter converts a schema and refuses one that cannot be sent as it means (ADR 0043,
+  // decision 4). The adapter for OpenAI-compatible endpoints puts the schema in the instructions, or hands it
+  // over as it is, and has nothing to refuse.
+  if (options.provider === "anthropic") {
+    await step(
+      "a schema that cannot be sent as it means is refused before anything is sent",
+      async () => {
+        const before = requests;
+        try {
+          await ask(RECORD, "Reply with labels.", 50);
+        } catch (error) {
+          expectThat(requests === before, "a request was sent for a schema that was refused");
+          expectThat(
+            error instanceof ModelError && error.code === "provider_rejected",
+            `expected provider_rejected, got ${describeFailure(error)}`,
+          );
+          return "provider_rejected, nothing sent";
+        }
+        expectThat(false, "a schema that cannot be sent was sent");
+        return "";
+      },
+    );
+  }
 
   const spentMicros = budget.usedMicros(ORGANISATION);
   const passed = steps.every((step_) => step_.ok);

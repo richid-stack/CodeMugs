@@ -1,33 +1,53 @@
 name: Model provider check
 
-# Checks, against the real model provider, what the adapter was only tested for against a stand-in:
-# that the provider accepts the request as the adapter writes it, that its answer has the shape the
-# adapter reads, that a key that is not valid is turned away, that an answer cut short is reported as
-# cut short, and that the check stays under a cap of its own (ADR 0043). It sends synthetic text
-# only, a few hundred tokens in all, and prints yes or no for each step, never the key.
+# Checks, against the real API of one model provider (Anthropic, Groq or the Gemini API), what the
+# adapters were only tested for against a stand-in: that the provider accepts the request as the
+# adapter writes it, that its answer has the shape the adapter reads, that a key that is not valid
+# is turned away, that an answer cut short is reported as cut short, and that the check stays under a
+# cap of its own (ADR 0043, ADR 0046). It sends synthetic text only, a few hundred tokens in all, and
+# prints yes or no for each step, never the key.
 #
-# It runs only by hand, and only from main: the key is a secret of the `model-provider`
+# It runs only by hand, and only from main: each key is a secret of the `model-provider`
 # environment, which must accept runs of main alone, so a pull request cannot reach it. Make that
-# environment, with that rule, before adding the key. It costs money, a few cents at most, so it is
-# never run on a schedule or on a pull request.
+# environment, with that rule, before adding a key. A free tier costs nothing and is held back by
+# the provider's own limits; a paid provider costs a few cents at most, so this is never run on a
+# schedule or on a pull request.
+#
+# One step for each provider, each with only its own key in its environment: a key can never be sent
+# to a provider that it is not for.
 
 on:
   workflow_dispatch:
     inputs:
+      provider:
+        description: Which provider to check
+        required: true
+        type: choice
+        options:
+          - groq
+          - gemini
+          - anthropic
       model:
         description: The model's name, as the provider spells it
         required: true
-        default: claude-haiku-5-5
         type: string
+      structured_output:
+        description: For Groq and Gemini, how the answer is asked to be JSON (json_object, or json_schema for a model that takes it)
+        required: false
+        default: json_object
+        type: choice
+        options:
+          - json_object
+          - json_schema
       input_micros_per_million:
-        description: Upper bound for the price of input, in millionths of a US dollar for a million tokens
-        required: true
-        default: "15000000"
+        description: Upper bound for the price of input, in millionths of a US dollar for a million tokens. Empty is 0 for Groq and Gemini, 15000000 for Anthropic
+        required: false
+        default: ""
         type: string
       output_micros_per_million:
-        description: Upper bound for the price of output, in millionths of a US dollar for a million tokens
-        required: true
-        default: "75000000"
+        description: Upper bound for the price of output, in millionths of a US dollar for a million tokens. Empty is 0 for Groq and Gemini, 75000000 for Anthropic
+        required: false
+        default: ""
         type: string
       cap_micros:
         description: What the whole check may spend, in millionths of a US dollar (200000 is 20 cents)
@@ -59,15 +79,39 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "@codemugs/model-provider-anthropic..." build
-      # The key is in the environment of this step and of no other: install and build, which run
-      # code from dependencies, never see it. The inputs go in through the environment, never into
-      # the command line.
-      - name: Check the provider
+      - run: pnpm --filter "@codemugs/model-provider-check..." build
+      # A key is in the environment of the one step that is for its provider and of no other: install
+      # and build, which run code from dependencies, never see one. The inputs go in through the
+      # environment, never into the command line.
+      - name: Check Groq
+        if: inputs.provider == 'groq'
         env:
-          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_MODEL_API_KEY }}
+          CODEMUGS_MODEL_PROVIDER: groq
+          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_GROQ_API_KEY }}
+          CODEMUGS_MODEL_NAME: ${{ inputs.model }}
+          CODEMUGS_MODEL_STRUCTURED_OUTPUT: ${{ inputs.structured_output }}
+          CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
+          CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
+          CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
+        run: node packages/model-provider-check/dist/main.js
+      - name: Check Gemini
+        if: inputs.provider == 'gemini'
+        env:
+          CODEMUGS_MODEL_PROVIDER: gemini
+          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_GEMINI_API_KEY }}
+          CODEMUGS_MODEL_NAME: ${{ inputs.model }}
+          CODEMUGS_MODEL_STRUCTURED_OUTPUT: ${{ inputs.structured_output }}
+          CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
+          CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
+          CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
+        run: node packages/model-provider-check/dist/main.js
+      - name: Check Anthropic
+        if: inputs.provider == 'anthropic'
+        env:
+          CODEMUGS_MODEL_PROVIDER: anthropic
+          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_ANTHROPIC_API_KEY }}
           CODEMUGS_MODEL_NAME: ${{ inputs.model }}
           CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
           CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
           CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
-        run: node packages/model-provider-anthropic/dist/live-check-main.js
+        run: node packages/model-provider-check/dist/main.js
