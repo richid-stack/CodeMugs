@@ -8,6 +8,7 @@ import {
   APP_ROLE,
   createTestDatabase,
   DISPATCHER_ROLE,
+  OPERATOR_ROLE,
   type TestDatabase,
   withSetupLock,
 } from "./testing/postgres.js";
@@ -463,6 +464,25 @@ describeDatabase("the isolation checks themselves (canary)", () => {
       GRANT SELECT, INSERT, DELETE ON jobs TO ${APP_ROLE}, ${DISPATCHER_ROLE};
       GRANT UPDATE (kind, status) ON jobs TO ${APP_ROLE};
       GRANT UPDATE (organisation_id, status) ON jobs TO ${DISPATCHER_ROLE};
+
+      -- Mistakes in how the cross-tenant operator is set up (ADR 0047).
+      GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON leaky TO ${OPERATOR_ROLE};
+      GRANT SELECT, INSERT ON audit_log TO ${OPERATOR_ROLE};
+      CREATE POLICY operator_sees_all ON no_tenant_column TO ${OPERATOR_ROLE} USING (true);
+      CREATE POLICY operator_shares ON child TO ${OPERATOR_ROLE}, ${APP_ROLE} USING (true);
+      CREATE TABLE model_budgets (
+        organisation_id uuid PRIMARY KEY,
+        monthly_micros bigint NOT NULL,
+        task_micros bigint,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      ALTER TABLE model_budgets ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE model_budgets FORCE ROW LEVEL SECURITY;
+      CREATE POLICY operator_manages_limits ON model_budgets TO ${OPERATOR_ROLE} USING (true);
+      CREATE POLICY tenant_read ON model_budgets FOR SELECT TO ${APP_ROLE}
+        USING (organisation_id = nullif(current_setting('app.organisation_id', true), '')::uuid);
+      GRANT SELECT, INSERT, DELETE ON model_budgets TO ${OPERATOR_ROLE};
+      GRANT UPDATE (organisation_id, monthly_micros) ON model_budgets TO ${OPERATOR_ROLE};
     `);
     await admin.query("INSERT INTO leaky (organisation_id, note) VALUES ($1, 'a'), ($2, 'b')", [
       orgA,
@@ -496,15 +516,43 @@ describeDatabase("the isolation checks themselves (canary)", () => {
         `${DISPATCHER_ROLE} has privileges on table leaky, which is not a job table`,
         `policy sees_all on no_tenant_column lets ${DISPATCHER_ROLE} see rows across tenants`,
         `policy everyone on jobs shares ${DISPATCHER_ROLE}'s cross-tenant access with another role`,
-        `table jobs has no tenant policy, only one for ${DISPATCHER_ROLE}`,
+        `table jobs has no tenant policy, only one for ${DISPATCHER_ROLE} or ${OPERATOR_ROLE}`,
         `table jobs keeps its rows but ${APP_ROLE} can delete them`,
         `${DISPATCHER_ROLE} can insert into table jobs`,
         `${DISPATCHER_ROLE} can delete from table jobs`,
         `table jobs has column payload, which ${DISPATCHER_ROLE} would read across tenants; decide it in ADR 0012 first`,
         `${APP_ROLE} can update column kind of table jobs, which must stay fixed`,
         `${DISPATCHER_ROLE} can update column organisation_id of table jobs, which must stay fixed`,
+        `${OPERATOR_ROLE} can read table leaky`,
+        `${OPERATOR_ROLE} can insert into table leaky`,
+        `${OPERATOR_ROLE} can update table leaky`,
+        `${OPERATOR_ROLE} can delete from table leaky`,
+        `${OPERATOR_ROLE} can TRUNCATE table leaky`,
+        `${OPERATOR_ROLE} can read table audit_log`,
+        `policy operator_sees_all on no_tenant_column lets ${OPERATOR_ROLE} see rows across tenants`,
+        `policy operator_shares on child lets ${OPERATOR_ROLE} see rows across tenants`,
+        `policy operator_shares on child shares ${OPERATOR_ROLE}'s cross-tenant access with another role`,
+        `${OPERATOR_ROLE} can delete from table model_budgets`,
+        `${OPERATOR_ROLE} can update column organisation_id of table model_budgets, which must stay fixed`,
       ]),
     );
+  });
+
+  it("does not report what the operator is meant to be able to do", async () => {
+    const violations = await findSchemaViolations(admin);
+    const aboutOperator = violations.filter((line) => line.includes(OPERATOR_ROLE));
+    // Insert and read of the limits and insert into the audit log are its job. Updating the
+    // monthly limit is too.
+    expect(aboutOperator).not.toContain(`${OPERATOR_ROLE} can read table model_budgets`);
+    expect(aboutOperator).not.toContain(`${OPERATOR_ROLE} can insert into table model_budgets`);
+    expect(aboutOperator).not.toContain(`${OPERATOR_ROLE} can update table model_budgets`);
+    expect(aboutOperator).not.toContain(`${OPERATOR_ROLE} can insert into table audit_log`);
+    expect(aboutOperator).not.toContain(
+      `${OPERATOR_ROLE} can update column monthly_micros of table model_budgets, which must stay fixed`,
+    );
+    expect(
+      aboutOperator.filter((line) => line.startsWith("policy operator_manages_limits")),
+    ).toEqual([]);
   });
 
   it("does not report the legitimate ways a job column can change", async () => {
@@ -529,12 +577,18 @@ describeDatabase("the isolation checks themselves (canary)", () => {
         await alone.query(`ALTER ROLE ${DISPATCHER_ROLE} BYPASSRLS CREATEDB`);
         await alone.query(`GRANT ${APP_ROLE} TO ${DISPATCHER_ROLE}`);
         await alone.query(`ALTER TABLE leaky OWNER TO ${APP_ROLE}`);
+        await alone.query(`ALTER ROLE ${OPERATOR_ROLE} BYPASSRLS REPLICATION`);
+        await alone.query(`GRANT ${DISPATCHER_ROLE} TO ${OPERATOR_ROLE}`);
+        await alone.query(`ALTER TABLE model_budgets OWNER TO ${OPERATOR_ROLE}`);
         const violations = await findSchemaViolations(alone);
         expect(violations).toEqual(
           expect.arrayContaining([
             `role ${DISPATCHER_ROLE} can bypass row-level security, create databases`,
             `role ${DISPATCHER_ROLE} is a member of role ${APP_ROLE}`,
             `role ${APP_ROLE} owns leaky, and an owner can switch row security off`,
+            `role ${OPERATOR_ROLE} can bypass row-level security, replicate`,
+            `role ${OPERATOR_ROLE} is a member of role ${DISPATCHER_ROLE}`,
+            `role ${OPERATOR_ROLE} owns model_budgets, and an owner can switch row security off`,
           ]),
         );
       } finally {

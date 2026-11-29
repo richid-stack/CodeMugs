@@ -1,15 +1,15 @@
 import type { Pool } from "pg";
-import { APP_ROLE, DISPATCHER_ROLE } from "../roles.js";
+import { APP_ROLE, DISPATCHER_ROLE, OPERATOR_ROLE } from "../roles.js";
 
 /**
- * Checks the shape of the schema against the tenancy rules in ADR 0006 and the dispatcher rules in
- * ADR 0012, so a new table cannot be added without isolation and still pass the tests. Returns one
+ * Checks the shape of the schema against the tenancy rules in ADR 0006, the dispatcher rules in
+ * ADR 0012 and the operator rules in ADR 0047, so a new table cannot be added without isolation and still pass the tests. Returns one
  * sentence per violation; an empty list means the schema follows the rules.
  *
  * Run it with a privileged connection. It reads catalogs only.
  */
 
-/** Tables that hold no tenant data and that neither runtime role may touch at all. */
+/** Tables that hold no tenant data and that none of the restricted roles may touch at all. */
 const INTERNAL_TABLES: ReadonlySet<string> = new Set(["schema_migrations"]);
 
 /** The tenant root. It is keyed by `id`, which is the organisation, so it has no organisation_id. */
@@ -70,17 +70,33 @@ const DISPATCHER_TABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * What the operator role may do, and to which tables (ADR 0047). It works across tenants, so it
+ * gets the least that its job needs: it reads and writes the spending limits, and appends to the
+ * audit log, and that is all. It never deletes anything and never reads the audit log, so a
+ * stolen operator login cannot erase a trace or read what others have done. A table that is not
+ * listed is one it may not touch.
+ */
+const OPERATOR_PRIVILEGES: Readonly<
+  Record<string, { readonly select: boolean; readonly insert: boolean; readonly update: boolean }>
+> = {
+  model_budgets: { select: true, insert: true, update: true },
+  audit_log: { select: false, insert: true, update: false },
+};
+
+/**
  * For tables whose rows change after insert: the columns that may change. Every other column
  * (whose row it is, what a job is, which hour a count is for) is fixed for life, for every role.
  */
 const UPDATABLE_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   jobs: ["status", "available_at", "attempts", "lease_token", "last_error_code", "finished_at"],
   event_aggregates: ["event_count", "updated_at"],
+  model_budgets: ["monthly_micros", "task_micros", "updated_at"],
 };
 
 const TENANT_SETTING = "app.organisation_id";
 
-const RUNTIME_ROLES: readonly string[] = [APP_ROLE, DISPATCHER_ROLE];
+/** The roles that a process or a person uses and that must stay restricted. None is the owner. */
+const RESTRICTED_ROLES: readonly string[] = [APP_ROLE, DISPATCHER_ROLE, OPERATOR_ROLE];
 
 interface TableRow {
   name: string;
@@ -168,16 +184,16 @@ function privilegesOn(all: Map<string, Privileges>, table: string): Privileges {
 export async function findSchemaViolations(pool: Pool): Promise<string[]> {
   const violations: string[] = [];
 
-  // The roles come first: every privilege check below needs them to exist, and a runtime role
+  // The roles come first: every privilege check below needs them to exist, and a restricted role
   // that is more powerful than it looks makes the rest of the schema's rules meaningless.
   const roles = await pool.query<RoleRow>(
     `SELECT rolname AS name, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
        FROM pg_roles
       WHERE rolname = ANY ($1)
       ORDER BY rolname`,
-    [RUNTIME_ROLES],
+    [RESTRICTED_ROLES],
   );
-  for (const role of RUNTIME_ROLES) {
+  for (const role of RESTRICTED_ROLES) {
     if (!roles.rows.some((row) => row.name === role)) {
       violations.push(`role ${role} does not exist`);
     }
@@ -203,7 +219,7 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
        JOIN pg_roles r ON r.oid = c.relowner
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm') AND r.rolname = ANY ($1)
       ORDER BY c.relname`,
-    [RUNTIME_ROLES],
+    [RESTRICTED_ROLES],
   );
   for (const row of owned.rows) {
     violations.push(`role ${row.owner} owns ${row.name}, and an owner can switch row security off`);
@@ -215,7 +231,7 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
        JOIN pg_roles g ON g.oid = am.roleid
       WHERE m.rolname = ANY ($1) OR g.rolname = ANY ($1)
       ORDER BY m.rolname, g.rolname`,
-    [RUNTIME_ROLES],
+    [RESTRICTED_ROLES],
   );
   for (const row of memberships.rows) {
     violations.push(`role ${row.member} is a member of role ${row.granted}`);
@@ -239,6 +255,7 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
   );
   const appPrivileges = await tablePrivileges(pool, APP_ROLE);
   const dispatcherPrivileges = await tablePrivileges(pool, DISPATCHER_ROLE);
+  const operatorPrivileges = await tablePrivileges(pool, OPERATOR_ROLE);
 
   const policies = await pool.query<PolicyRow>(
     `SELECT tablename AS table_name, policyname AS policy_name,
@@ -251,11 +268,13 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
     const label = `table ${table.name}`;
     const app = privilegesOn(appPrivileges, table.name);
     const dispatcher = privilegesOn(dispatcherPrivileges, table.name);
+    const operator = privilegesOn(operatorPrivileges, table.name);
 
     if (INTERNAL_TABLES.has(table.name)) {
       for (const [role, held] of [
         [APP_ROLE, app],
         [DISPATCHER_ROLE, dispatcher],
+        [OPERATOR_ROLE, operator],
       ] as const) {
         if (held.can_select || held.can_insert || held.can_update || held.can_delete) {
           violations.push(`${label} is internal but ${role} has privileges on it`);
@@ -268,16 +287,33 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
     if (!table.rls_forced) violations.push(`${label} does not force row-level security`);
 
     const own = policies.rows.filter((policy) => policy.table_name === table.name);
-    // A policy that names the dispatcher is the one deliberate exception to tenant scoping. It
-    // may exist only on the dispatcher's tables, and only for the dispatcher alone: sharing it
-    // with another role would hand that role every tenant's rows.
-    const tenantPolicies = own.filter((policy) => !policy.roles.includes(DISPATCHER_ROLE));
+    // A policy that names the dispatcher or the operator is a deliberate exception to tenant
+    // scoping. It may exist only on that role's own tables, and only for that role alone: sharing
+    // it with another role would hand that role every tenant's rows.
+    const tenantPolicies = own.filter(
+      (policy) => !policy.roles.includes(DISPATCHER_ROLE) && !policy.roles.includes(OPERATOR_ROLE),
+    );
     if (own.length === 0) {
       violations.push(`${label} has no row-level security policy`);
     } else if (tenantPolicies.length === 0) {
-      violations.push(`${label} has no tenant policy, only one for ${DISPATCHER_ROLE}`);
+      violations.push(
+        `${label} has no tenant policy, only one for ${DISPATCHER_ROLE} or ${OPERATOR_ROLE}`,
+      );
     }
     for (const policy of own) {
+      if (policy.roles.includes(OPERATOR_ROLE)) {
+        if (!(table.name in OPERATOR_PRIVILEGES)) {
+          violations.push(
+            `policy ${policy.policy_name} on ${table.name} lets ${OPERATOR_ROLE} see rows across tenants`,
+          );
+        }
+        if (policy.roles.some((role) => role !== OPERATOR_ROLE)) {
+          violations.push(
+            `policy ${policy.policy_name} on ${table.name} shares ${OPERATOR_ROLE}'s cross-tenant access with another role`,
+          );
+        }
+        continue;
+      }
       if (policy.roles.includes(DISPATCHER_ROLE)) {
         if (!DISPATCHER_TABLES.has(table.name)) {
           violations.push(
@@ -315,6 +351,7 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
     for (const [role, held] of [
       [APP_ROLE, app],
       [DISPATCHER_ROLE, dispatcher],
+      [OPERATOR_ROLE, operator],
     ] as const) {
       if (held.can_truncate) violations.push(`${role} can TRUNCATE ${label}`);
       if (held.can_trigger) violations.push(`${role} can create triggers on ${label}`);
@@ -346,21 +383,39 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
     ) {
       violations.push(`${DISPATCHER_ROLE} has privileges on ${label}, which is not a job table`);
     }
+
+    // The operator works across tenants, so it holds only what OPERATOR_PRIVILEGES lists, and it
+    // never deletes anything.
+    const allowed = OPERATOR_PRIVILEGES[table.name];
+    for (const [action, held, permitted] of [
+      ["read", operator.can_select, allowed?.select === true],
+      ["insert into", operator.can_insert, allowed?.insert === true],
+      ["update", operator.can_update, allowed?.update === true],
+      ["delete from", operator.can_delete, false],
+    ] as const) {
+      if (held && !permitted) violations.push(`${OPERATOR_ROLE} can ${action} ${label}`);
+    }
   }
 
   // Row-level security decides which rows a role sees, not which columns it may change. Fixed
   // columns (the owner of a row, what a job is) are protected by privileges instead.
   for (const [table, allowed] of Object.entries(UPDATABLE_COLUMNS)) {
-    const columns = await pool.query<{ column_name: string; app: boolean; dispatcher: boolean }>(
+    const columns = await pool.query<{
+      column_name: string;
+      app: boolean;
+      dispatcher: boolean;
+      operator: boolean;
+    }>(
       `SELECT a.attname AS column_name,
               has_column_privilege($2, c.oid, a.attnum, 'UPDATE') AS app,
-              has_column_privilege($3, c.oid, a.attnum, 'UPDATE') AS dispatcher
+              has_column_privilege($3, c.oid, a.attnum, 'UPDATE') AS dispatcher,
+              has_column_privilege($4, c.oid, a.attnum, 'UPDATE') AS operator
          FROM pg_class c
          JOIN pg_namespace n ON n.oid = c.relnamespace
          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
         WHERE n.nspname = 'public' AND c.relname = $1
         ORDER BY a.attnum`,
-      [table, APP_ROLE, DISPATCHER_ROLE],
+      [table, APP_ROLE, DISPATCHER_ROLE, OPERATOR_ROLE],
     );
     for (const column of columns.rows) {
       if (allowed.includes(column.column_name)) continue;
@@ -372,6 +427,11 @@ export async function findSchemaViolations(pool: Pool): Promise<string[]> {
       if (column.dispatcher) {
         violations.push(
           `${DISPATCHER_ROLE} can update column ${column.column_name} of table ${table}, which must stay fixed`,
+        );
+      }
+      if (column.operator) {
+        violations.push(
+          `${OPERATOR_ROLE} can update column ${column.column_name} of table ${table}, which must stay fixed`,
         );
       }
     }

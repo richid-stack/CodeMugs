@@ -8,7 +8,7 @@ The command that applies the database migrations. It runs once, reports what it 
 
 1. Reads its configuration. Invalid configuration ends the run with exit code 1 and names the variables at fault, never their values.
 2. Checks the migration files themselves (numbering, names) before it connects.
-3. Connects as the migration role and, before it changes anything, checks two things: that the login is **not** the application role or the dispatcher role, and that both of those roles exist. A migration run as a runtime role could leave that role owning the tables, and an owner can switch row-level security off ([ADR 0006](../../docs/architecture/decisions/0006-tenant-isolation.md)), so it is refused rather than tried.
+3. Connects as the migration role and, before it changes anything, checks two things: that the login is **not** the application, dispatcher or operator role, and that all three of those roles exist. A migration run as a runtime role could leave that role owning the tables, and an owner can switch row-level security off ([ADR 0006](../../docs/architecture/decisions/0006-tenant-isolation.md)), so it is refused rather than tried.
 4. Applies the pending migrations in order, each in its own transaction, and logs each one when it has committed. A second run, or a run that has nothing to do, logs `database is up to date` and exits with code 0. Two runs at the same time are serialised by the lock in the runner ([ADR 0009](../../docs/architecture/decisions/0009-data-access-and-migrations.md)), and each migration is applied once.
 5. Exits with code 0 if every migration is applied, and with code 1 for anything else.
 
@@ -28,7 +28,7 @@ It reads `MIGRATION_DATABASE_URL` and nothing else for the connection. It does n
 ## Running it
 
 ```bash
-pnpm infra:up                  # PostgreSQL with the two roles, locally (needs Docker)
+pnpm infra:up                  # PostgreSQL, locally (needs Docker)
 pnpm db:migrate                # runs from source; reads ../../.env if present
 pnpm --filter @codemugs/migrate build && pnpm --filter @codemugs/migrate start
 ```
@@ -50,7 +50,7 @@ The failure codes:
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `migrations_invalid`   | The files do not follow the rules (a gap in the numbering, a bad name). Nothing was connected to                                          |
 | `database_unreachable` | The first connection or query failed. The message has a SQLSTATE or a network error code, not an address                                  |
-| `wrong_role`           | The login is the application role or the dispatcher role                                                                                  |
+| `wrong_role`           | The login is the application, dispatcher or operator role                                                                                 |
 | `roles_missing`        | One or both runtime roles do not exist. Only the missing ones are named                                                                   |
 | `history_mismatch`     | A migration file changed after it was applied, the history is out of order, or the database is ahead of this build. The version is given  |
 | `migration_failed`     | A migration's SQL failed. It was rolled back and the earlier ones stay. `version` and `cause` (a SQLSTATE) are given                      |

@@ -131,6 +131,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/storage
 
+  apps/operator:
+    dependencies:
+      '@codemugs/configuration':
+        specifier: workspace:*
+        version: link:../../packages/configuration
+      '@codemugs/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+    devDependencies:
+      '@codemugs/model-budget':
+        specifier: workspace:*
+        version: link:../../packages/model-budget
+
   apps/worker:
     dependencies:
       '@codemugs/configuration':

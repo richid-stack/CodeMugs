@@ -4,6 +4,7 @@ import {
   ConfigError,
   loadApiConfig,
   loadMigrationConfig,
+  loadOperatorConfig,
   loadWorkerConfig,
   Secret,
 } from "./index.js";
@@ -290,6 +291,53 @@ describe("loadMigrationConfig", () => {
       format("%o", config),
     ]) {
       expect(text).not.toContain("migration-password-that-must-stay-hidden");
+    }
+  });
+});
+
+describe("loadOperatorConfig", () => {
+  const url =
+    "postgres://codemugs_operator:operator-password-that-must-stay-hidden@db.internal/codemugs";
+
+  function issuesOf(env: Record<string, string | undefined>): readonly string[] {
+    const error = captureError(() => loadOperatorConfig(env));
+    if (!(error instanceof ConfigError)) throw new Error("expected a ConfigError");
+    return error.issues;
+  }
+
+  it("needs the operator connection, in every environment", () => {
+    for (const nodeEnv of ["development", "test", "production"]) {
+      expect(issuesOf({ NODE_ENV: nodeEnv })).toContain("OPERATOR_DATABASE_URL: is required");
+    }
+    expect(loadOperatorConfig({ OPERATOR_DATABASE_URL: url }).databaseUrl.reveal()).toBe(url);
+  });
+
+  it("does not take another role's connection variable for it", () => {
+    const others = { DATABASE_URL: url, DISPATCHER_DATABASE_URL: url, MIGRATION_DATABASE_URL: url };
+    expect(issuesOf(others)).toContain("OPERATOR_DATABASE_URL: is required");
+  });
+
+  it("treats an empty connection string as missing, and takes only a postgres URL", () => {
+    expect(issuesOf({ OPERATOR_DATABASE_URL: "" })).toContain("OPERATOR_DATABASE_URL: is required");
+    expect(issuesOf({ OPERATOR_DATABASE_URL: "mysql://root@db/x" })).toContain(
+      "OPERATOR_DATABASE_URL: must be a postgres:// or postgresql:// URL",
+    );
+  });
+
+  it("never puts a rejected value or the password in the error, or in a printed configuration", () => {
+    const bad = "mysql://root:root-password-that-must-stay-hidden@db.internal/codemugs";
+    const error = captureError(() => loadOperatorConfig({ OPERATOR_DATABASE_URL: bad }));
+    if (!(error instanceof ConfigError)) throw new Error("expected a ConfigError");
+    expect(error.message).not.toContain("root-password");
+    expect(error.message).not.toContain(bad);
+
+    const config = loadOperatorConfig({ OPERATOR_DATABASE_URL: url });
+    for (const text of [
+      JSON.stringify(config),
+      inspect(config, { depth: 5 }),
+      format("%o", config),
+    ]) {
+      expect(text).not.toContain("operator-password-that-must-stay-hidden");
     }
   });
 });
