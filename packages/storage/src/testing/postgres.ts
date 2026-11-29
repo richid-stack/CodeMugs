@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { runMigrations } from "../migrate.js";
-import { APP_ROLE, DISPATCHER_ROLE } from "../roles.js";
+import { APP_ROLE, DISPATCHER_ROLE, OPERATOR_ROLE } from "../roles.js";
 
 // Re-exported so tests keep importing the roles from the test harness.
-export { APP_ROLE, DISPATCHER_ROLE };
+export { APP_ROLE, DISPATCHER_ROLE, OPERATOR_ROLE };
 
 /**
  * Test harness for tests that need a real PostgreSQL server.
@@ -51,6 +51,8 @@ export interface TestDatabase {
   readonly appUrl: string;
   /** Connection string for the dispatcher role, which only worker processes hold. */
   readonly dispatcherUrl: string;
+  /** Connection string for the operator role, which only a person running the operator command holds. */
+  readonly operatorUrl: string;
   /** Drops the database, ending any connections still open to it. */
   drop(): Promise<void>;
 }
@@ -117,6 +119,7 @@ export async function createTestDatabase(
   await withSetupLock(async (maintenance) => {
     await ensureRole(maintenance, APP_ROLE);
     await ensureRole(maintenance, DISPATCHER_ROLE);
+    await ensureRole(maintenance, OPERATOR_ROLE);
     await maintenance.query(`CREATE DATABASE ${name}`);
   });
 
@@ -129,6 +132,7 @@ export async function createTestDatabase(
       user: DISPATCHER_ROLE,
       password: ROLE_PASSWORD,
     }),
+    operatorUrl: rewrite(baseUrl, { database: name, user: OPERATOR_ROLE, password: ROLE_PASSWORD }),
     async drop() {
       const client = new Client({ connectionString: baseUrl });
       await client.connect();

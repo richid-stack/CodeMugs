@@ -5,6 +5,7 @@ export {
   APP_ROLE,
   createTestDatabase,
   DISPATCHER_ROLE,
+  OPERATOR_ROLE,
   withSetupLock,
 } from "./postgres.js";
 export type { TestDatabase } from "./postgres.js";

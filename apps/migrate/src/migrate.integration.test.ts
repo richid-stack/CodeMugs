@@ -51,7 +51,10 @@ describeDatabase("the migration command", () => {
 
   function run(
     url: string,
-    extra: { directory?: string; roles?: { app: string; dispatcher: string } } = {},
+    extra: {
+      directory?: string;
+      roles?: { app: string; dispatcher: string; operator: string };
+    } = {},
   ): Promise<MigrateResult> & { lines: string[] } {
     const lines: string[] = [];
     const promise = migrate({
@@ -189,8 +192,8 @@ describeDatabase("the migration command", () => {
   });
 
   describe("before it changes anything", () => {
-    it.each(["appUrl", "dispatcherUrl"] as const)(
-      "refuses to run as a runtime role (%s)",
+    it.each(["appUrl", "dispatcherUrl", "operatorUrl"] as const)(
+      "refuses to run as a restricted role (%s)",
       async (which) => {
         const database = await emptyDatabase();
         const running = run(database[which]);
@@ -206,23 +209,50 @@ describeDatabase("the migration command", () => {
     it("refuses a database where the roles do not exist, and names them", async () => {
       const database = await emptyDatabase();
       const result = await run(database.adminUrl, {
-        roles: { app: "cm_no_such_app_role", dispatcher: "cm_no_such_dispatcher_role" },
+        roles: {
+          app: "cm_no_such_app_role",
+          dispatcher: "cm_no_such_dispatcher_role",
+          operator: "cm_no_such_operator_role",
+        },
       });
       expect(result).toMatchObject({ ok: false, code: "roles_missing" });
       if (result.ok) return;
       expect(result.message).toContain("cm_no_such_app_role");
       expect(result.message).toContain("cm_no_such_dispatcher_role");
+      expect(result.message).toContain("cm_no_such_operator_role");
       expect(await hasMigrationTable(database)).toBe(false);
     });
 
     it("names only the role that is missing", async () => {
       const database = await emptyDatabase();
       const result = await run(database.adminUrl, {
-        roles: { app: "codemugs_app", dispatcher: "cm_no_such_dispatcher_role" },
+        roles: {
+          app: "codemugs_app",
+          dispatcher: "cm_no_such_dispatcher_role",
+          operator: "codemugs_operator",
+        },
       });
       if (result.ok) throw new Error("expected a failure");
       expect(result.message).toContain("cm_no_such_dispatcher_role");
       expect(result.message).not.toContain("codemugs_app");
+      expect(result.message).not.toContain("codemugs_operator");
+    });
+
+    it("names the operator role when that is the one that is missing", async () => {
+      const database = await emptyDatabase();
+      const result = await run(database.adminUrl, {
+        roles: {
+          app: "codemugs_app",
+          dispatcher: "codemugs_dispatcher",
+          operator: "cm_no_such_operator_role",
+        },
+      });
+      if (result.ok) throw new Error("expected a failure");
+      expect(result).toMatchObject({ code: "roles_missing" });
+      expect(result.message).toContain("cm_no_such_operator_role");
+      expect(result.message).not.toContain("codemugs_app");
+      expect(result.message).not.toContain("codemugs_dispatcher");
+      expect(await hasMigrationTable(database)).toBe(false);
     });
 
     it("refuses migration files that are not valid, without connecting", async () => {

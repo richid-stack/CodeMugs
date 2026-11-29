@@ -159,3 +159,23 @@ function parseMigrationConfig(env: Env) {
 export function loadMigrationConfig(env: Env = process.env): MigrationConfig {
   return parseMigrationConfig(env);
 }
+
+const operatorEnvSchema = z.object({
+  // The operator role (ADR 0047): may set spending limits and add to the audit log, and nothing
+  // else. Never the migration, application or dispatcher role, and the command refuses those.
+  OPERATOR_DATABASE_URL: requiredPostgresUrl,
+});
+
+export type OperatorConfig = ReturnType<typeof parseOperatorConfig>;
+
+function parseOperatorConfig(env: Env) {
+  const parsed = parseEnv(operatorEnvSchema, env);
+  return {
+    /** Wrapped so logging the whole configuration cannot reveal it. Call `reveal()` to use it. */
+    databaseUrl: new Secret(parsed.OPERATOR_DATABASE_URL),
+  };
+}
+
+export function loadOperatorConfig(env: Env = process.env): OperatorConfig {
+  return parseOperatorConfig(env);
+}

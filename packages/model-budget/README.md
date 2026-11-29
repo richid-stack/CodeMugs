@@ -26,22 +26,20 @@ await budget.usedMicros(organisationId, taskId); // spent by a task, over all mo
 
 Migration 0010 adds `model_budgets` (one row for an organisation: a limit for the month and, optionally, one for each task, in whole millionths of a dollar) and `model_ledger_entries` (append-only: `reserve`, `settle` and `release` entries). The application role **can read the limits and cannot write them**, so a tenant cannot raise its own, and it can insert and read entries and never change or delete one.
 
-**Setting a limit** is done by an operator with the migration login, for now by hand; there is no tool yet:
+**Setting a limit** is done by an operator with [`apps/operator`](../../apps/operator/README.md), which writes the limit and a record of the change in one step ([ADR 0047](../../docs/architecture/decisions/0047-a-role-and-a-command-for-spending-limits.md)):
 
-```sql
-INSERT INTO model_budgets (organisation_id, monthly_micros, task_micros)
-VALUES ('<organisation id>', 20000000, 2000000)
-ON CONFLICT (organisation_id) DO UPDATE
-  SET monthly_micros = EXCLUDED.monthly_micros,
-      task_micros = EXCLUDED.task_micros,
-      updated_at = now();
+```bash
+pnpm operator budget set --organisation <id> --monthly 20 --task 2 --as <your id>
+pnpm operator budget show
 ```
+
+(Before ADR 0047 this README gave an `INSERT` to run "with the migration login". It does not work: row-level security is forced on the table and its policy names the application role, so the owner is refused. That is why the operator has a role of its own.)
 
 A change is taken at the next claim.
 
 ## Not shown
 
-A real provider's billing against this ledger, a tool for operators to set limits, usage read through the API, a sweep for reservations that were never closed, and retention of old entries. The cost of the lock for a very busy organisation has not been measured.
+A real provider's billing against this ledger, usage read through the API (the operator command shows limits, not what has been spent), a sweep for reservations that were never closed, and retention of old entries. The cost of the lock for a very busy organisation has not been measured.
 
 ## Tests
 

@@ -6,6 +6,7 @@ import {
   DISPATCHER_ROLE,
   loadMigrations,
   MigrationError,
+  OPERATOR_ROLE,
   runMigrations,
 } from "@codemugs/storage";
 
@@ -44,7 +45,7 @@ export interface MigrateOptions {
   /** For tests. Defaults to the migrations shipped with `@codemugs/storage`. */
   directory?: URL | string;
   /** For tests, which use throwaway roles. */
-  roles?: { app: string; dispatcher: string };
+  roles?: { app: string; dispatcher: string; operator: string };
 }
 
 interface Checked {
@@ -57,7 +58,7 @@ interface Checked {
  * returns a failure instead of throwing for everything it expects to go wrong; the caller turns
  * that into an exit code.
  *
- * Before it changes anything it checks that the connection is not a runtime role (ADR 0009: the
+ * Before it changes anything it checks that the connection is not one of the restricted roles (ADR 0009: the
  * application never connects as the migration role, and the reverse is as important) and that the
  * roles the migrations refer to exist. The failure messages never include the connection string,
  * the SQL, or anything the database said: a failed migration is reported by its version and the
@@ -65,7 +66,12 @@ interface Checked {
  */
 export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
   const { config, logger } = options;
-  const roles = options.roles ?? { app: APP_ROLE, dispatcher: DISPATCHER_ROLE };
+  const roles = options.roles ?? {
+    app: APP_ROLE,
+    dispatcher: DISPATCHER_ROLE,
+    operator: OPERATOR_ROLE,
+  };
+  const restricted = [roles.app, roles.dispatcher, roles.operator];
   const fail = (
     code: MigrationFailureCode,
     message: string,
@@ -102,7 +108,7 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
       `SELECT current_user::text AS role,
               ARRAY(SELECT rolname::text FROM pg_catalog.pg_roles WHERE rolname = ANY($1::text[]))
                 AS present`,
-      [[roles.app, roles.dispatcher]],
+      [restricted],
     );
     const row = result.rows[0];
     if (row === undefined) throw new Error("no row");
@@ -116,13 +122,13 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
     await pool.end();
   }
 
-  if (checked.role === roles.app || checked.role === roles.dispatcher) {
+  if (restricted.includes(checked.role)) {
     return fail(
       "wrong_role",
-      `MIGRATION_DATABASE_URL: must connect as the migration role, not as the runtime role ${checked.role}`,
+      `MIGRATION_DATABASE_URL: must connect as the migration role, not as the restricted role ${checked.role}`,
     );
   }
-  const missing = [roles.app, roles.dispatcher].filter((role) => !checked.present.includes(role));
+  const missing = restricted.filter((role) => !checked.present.includes(role));
   if (missing.length > 0) {
     return fail(
       "roles_missing",
