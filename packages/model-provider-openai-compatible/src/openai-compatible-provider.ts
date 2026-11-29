@@ -278,11 +278,17 @@ export function createGroqProvider(options: PresetOptions): ModelProvider {
   });
 }
 
-/** The Gemini API, at its OpenAI-compatible address. Named `gemini` unless it is given a name. */
+/**
+ * The Gemini API, at its OpenAI-compatible address. Named `gemini` unless it is given a name. **It hands
+ * the schema over (`json_schema`) unless it is told otherwise:** on the real API, its `json_object` mode
+ * did not hold a model to JSON (a model answered with the text it had been given in front of the JSON),
+ * and `json_schema` did (ADR 0046, decision 8).
+ */
 export function createGeminiProvider(options: PresetOptions): ModelProvider {
   return createOpenAiCompatibleProvider({
     name: "gemini",
     baseUrl: GEMINI_BASE_URL,
     ...options,
+    structuredOutput: options.structuredOutput ?? "json_schema",
   });
 }

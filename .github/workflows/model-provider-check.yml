@@ -32,13 +32,10 @@ on:
         required: true
         type: string
       structured_output:
-        description: For Groq and Gemini, how the answer is asked to be JSON (json_object, or json_schema for a model that takes it)
+        description: For Groq and Gemini, how the answer is asked to be JSON (json_object or json_schema). Empty is the adapter's own choice, json_object for Groq and json_schema for Gemini
         required: false
-        default: json_object
-        type: choice
-        options:
-          - json_object
-          - json_schema
+        default: ""
+        type: string
       reasoning_effort:
         description: For Groq and Gemini, how much the model is asked to think (none, minimal, low, medium or high). Empty sends nothing, and the model's own default applies
         required: false
