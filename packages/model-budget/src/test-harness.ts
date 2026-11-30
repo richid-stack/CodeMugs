@@ -18,7 +18,7 @@ export interface Harness {
   /** A superuser, for what an operator does and for looking at what the roles cannot. */
   admin: Pool;
   createOrganisation(name: string): Promise<string>;
-  /** What an operator does, with the migration login: gives an organisation a budget. */
+  /** What an operator does (here as a superuser; the real way is apps/operator): gives an organisation a budget. */
   setBudget(organisationId: string, monthlyMicros: number, taskMicros?: number): Promise<void>;
   close(): Promise<void>;
 }

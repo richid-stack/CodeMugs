@@ -26,6 +26,7 @@
     "@codemugs/auth": "workspace:*",
     "@codemugs/configuration": "workspace:*",
     "@codemugs/ingestion": "workspace:*",
+    "@codemugs/model-budget": "workspace:*",
     "@codemugs/repository-analysis": "workspace:*",
     "@codemugs/storage": "workspace:*",
     "@codemugs/system-graph-read": "workspace:*",

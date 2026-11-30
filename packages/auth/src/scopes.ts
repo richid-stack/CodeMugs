@@ -8,8 +8,16 @@ import { IdentityError } from "./errors.js";
  * - `analysis:write`: connect a project to a repository and ask for an analysis, which costs a
  *   download and a sandbox run and reads a customer's code.
  * - `analysis:read`: read what the analyses found, which describes a customer's code.
+ * - `usage:read`: read what the organisation has spent on model calls this month and what its
+ *   limits are (ADR 0048). Money and the names of providers and models, and nothing that was sent
+ *   or answered.
  */
-export const API_KEY_SCOPES = ["events:write", "analysis:read", "analysis:write"] as const;
+export const API_KEY_SCOPES = [
+  "events:write",
+  "analysis:read",
+  "analysis:write",
+  "usage:read",
+] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 

@@ -1,6 +1,6 @@
 # 0042. A budget ledger in PostgreSQL
 
-- **Status:** Accepted for the part that is built (a ledger that survives a restart and is shared between processes, and usage kept for each organisation). Who sets the limits, a way to read usage through the API, and an adapter for a real provider are planned and not decided here; see "Planned". Part four of step 8, on top of [ADR 0041](0041-budgets-in-the-model-gateway.md).
+- **Status:** Accepted for the part that is built (a ledger that survives a restart and is shared between processes, and usage kept for each organisation). Who sets the limits and an adapter for a real provider were planned and not decided here; see "Planned" (a tool to set limits was added by ADR 0047 and a way to read usage through the API by ADR 0048). Part four of step 8, on top of [ADR 0041](0041-budgets-in-the-model-gateway.md).
 - **Date:** 2026-11-26
 
 ## Context
@@ -23,8 +23,8 @@
 ## Planned (not built)
 
 - **Who sets the limits**, and what the defaults are, are decisions for the owner (a monthly spend cap is one of the things the real provider's adapter waits for, [open question 10](../open-questions.md)). Nothing sets one, so every organisation is refused until an operator inserts a row.
-- **A tool for an operator to set and show limits**, and an audit entry when one changes.
-- **Usage read through the API**, for an organisation to see what it has spent, and alerts at a share of a limit.
+- **A tool for an operator to set and show limits**, and an audit entry when one changes. Built since, in [ADR 0047](0047-a-role-and-a-command-for-spending-limits.md).
+- **Usage read through the API**, for an organisation to see what it has spent: built since, in [ADR 0048](0048-reading-what-has-been-spent.md). **Alerts at a share of a limit** are not built.
 - **Retention** of old entries (release gate 15). Entries are kept until then; a sum over a month is one indexed read, and the sum for a task reads all its entries, which is fine while a task has a few and is to be looked at again if one has many.
 - **A sweep for reservations that were never closed** (the process died). They count as spent, at the worst case, which is safe and is also a loss of room; a sweep that releases the stale ones would need to know that the call is over, which a lease would say. Not decided here.
 - **An adapter for a real provider**; limits on the rate of calls, which are a different thing from money.

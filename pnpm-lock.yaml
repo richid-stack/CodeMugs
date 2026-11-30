@@ -87,6 +87,9 @@ importers:
       '@codemugs/ingestion':
         specifier: workspace:*
         version: link:../ingestion
+      '@codemugs/model-budget':
+        specifier: workspace:*
+        version: link:../../packages/model-budget
       '@codemugs/repository-analysis':
         specifier: workspace:*
         version: link:../../core/repository-analysis
