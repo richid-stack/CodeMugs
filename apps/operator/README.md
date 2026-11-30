@@ -36,7 +36,7 @@ The login is shared by everyone who has it, so **the audit log cannot show which
 
 ## Not built
 
-Showing what has been spent (the command shows limits; usage read through the API is next), defaults for a new organisation, a person-level identity for operators, removing a limit, and a command for binding a GitHub installation to an organisation (which has the same need for this role, ADR 0047 decision 8).
+Showing what has been spent (the command shows limits; what is spent is read through the API with a `usage:read` key, ADR 0048), defaults for a new organisation, a person-level identity for operators, removing a limit, and a command for binding a GitHub installation to an organisation (which has the same need for this role, ADR 0047 decision 8).
 
 ## Tests
 

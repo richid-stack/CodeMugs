@@ -49,5 +49,6 @@
 | [0045](0045-an-adapter-for-openai-compatible-endpoints.md)         | An adapter for OpenAI-compatible endpoints                                         | Accepted for the part built  |
 | [0046](0046-one-live-check-for-every-provider.md)                  | One live check for every provider                                                  | Accepted for the part built  |
 | [0047](0047-a-role-and-a-command-for-spending-limits.md)           | A role and a command for spending limits                                           | Accepted for the part built  |
+| [0048](0048-reading-what-has-been-spent.md)                        | Reading what has been spent                                                        | Accepted for the part built  |
 
 See [0001](0001-record-architecture-decisions.md) for the format and when to write one.

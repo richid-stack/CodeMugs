@@ -1,6 +1,6 @@
 # 0033. API key scopes
 
-- **Status:** Accepted
+- **Status:** Accepted. Amended by [ADR 0048](0048-reading-what-has-been-spent.md), which adds the scope `usage:read`.
 - **Date:** 2026-11-21
 
 ## Context

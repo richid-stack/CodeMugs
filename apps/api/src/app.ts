@@ -4,6 +4,7 @@ import type { ApiConfig } from "@codemugs/configuration";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { AnalysisService } from "./analysis.js";
 import type { GraphService } from "./graph.js";
+import type { UsageService } from "./usage.js";
 import type { Authenticator } from "./authentication.js";
 import type { EventIngester } from "./ingestion.js";
 import { serializeError } from "./logging.js";
@@ -39,6 +40,8 @@ export interface BuildAppOptions {
   analysis?: AnalysisService;
   /** Reads the graph of an analysis. Without one, those routes answer 503. */
   graph?: GraphService;
+  /** Reads what the organisation has spent on model calls. Without one, that route answers 503. */
+  usage?: UsageService;
   /** Where log lines go. For tests that need to read them; production logs to stdout. */
   logStream?: { write(line: string): void };
 }
@@ -55,6 +58,7 @@ export async function buildApp({
   ingester,
   analysis,
   graph,
+  usage,
   logStream,
 }: BuildAppOptions): Promise<BuiltApp> {
   const app = Fastify({
@@ -118,7 +122,7 @@ export async function buildApp({
   const health: HealthState = { shuttingDown: false };
   registerHealthRoutes(app, { checks: readinessChecks, state: health });
   // After the error handler is set, so the routes in this scope inherit it.
-  registerV1Routes(app, { authenticator, ingester, analysis, graph });
+  registerV1Routes(app, { authenticator, ingester, analysis, graph, usage });
 
   return { app, health };
 }

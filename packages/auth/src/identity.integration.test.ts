@@ -281,6 +281,35 @@ describeDatabase("identity against PostgreSQL", () => {
       expect((await authenticateApiKey(app, reader.key))?.scopes).toEqual(["analysis:read"]);
     });
 
+    it("can be issued the scope that reads spending, and no other key has it (ADR 0048)", async () => {
+      const spending = await issueWith(["usage:read"]);
+      expect((await authenticateApiKey(app, spending.key))?.scopes).toEqual(["usage:read"]);
+      const both = await issueWith(["usage:read", "events:write"]);
+      expect((await authenticateApiKey(app, both.key))?.scopes).toEqual([
+        "events:write",
+        "usage:read",
+      ]);
+      // A key issued with nothing named does not have it.
+      const plain = await issueWith(undefined);
+      expect((await authenticateApiKey(app, plain.key))?.scopes).toEqual(["events:write"]);
+    });
+
+    it("has the database refuse a scope that is close to the new one", async () => {
+      for (const scope of ["usage:write", "usage", "usage:read "]) {
+        const refused = await admin
+          .query(
+            `INSERT INTO api_keys (id, organisation_id, project_id, name, secret_hash, scopes)
+             VALUES (gen_random_uuid(), $1, $2, 'close', $3, ARRAY[$4]::text[])`,
+            [orgA, projectA, Buffer.alloc(32, 7), scope],
+          )
+          .then(
+            () => undefined,
+            (error: unknown) => (error as { code?: string }).code,
+          );
+        expect(refused).toBe("23514");
+      }
+    });
+
     it.each([
       ["no scopes", []],
       ["a scope that is not known", ["events:write", "admin"]],

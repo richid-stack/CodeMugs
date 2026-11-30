@@ -39,7 +39,7 @@ A change is taken at the next claim.
 
 ## Not shown
 
-A real provider's billing against this ledger, usage read through the API (the operator command shows limits, not what has been spent), a sweep for reservations that were never closed, and retention of old entries. The cost of the lock for a very busy organisation has not been measured.
+A real provider's billing against this ledger, usage for a task or for earlier months (`readModelUsage` answers for the current month and the API serves it, ADR 0048), a sweep for reservations that were never closed, and retention of old entries. The cost of the lock for a very busy organisation has not been measured.
 
 ## Tests
 

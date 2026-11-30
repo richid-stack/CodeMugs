@@ -51,6 +51,16 @@ describe("what the API image holds", () => {
     expect([...needed].filter((name) => FORBIDDEN.includes(name))).toEqual([]);
   });
 
+  it("can read spending without a way to call a model (ADR 0048)", () => {
+    // The route that shows what has been spent reads the ledger through the budget package, which
+    // brings the gateway's types with it. Nothing that can reach a provider, and nothing that could
+    // hold a provider's key, comes with them.
+    const needed = closure(apiDirectory);
+    expect(needed).toContain("@codemugs/model-budget");
+    expect(needed).toContain("@codemugs/model-gateway");
+    expect([...needed].filter((name) => name.startsWith("@codemugs/model-provider"))).toEqual([]);
+  });
+
   it("can read the graph: the package that reads it needs none of those", () => {
     // ADR 0036: the read side of the graph is its own package, so that the routes that read a graph
     // do not put the analyser in the image. Its walk reaches what it needs, and nothing forbidden.

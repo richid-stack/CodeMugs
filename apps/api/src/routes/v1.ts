@@ -3,9 +3,11 @@ import { bearerToken, type Authenticator } from "../authentication.js";
 import type { AnalysisService } from "../analysis.js";
 import type { GraphService } from "../graph.js";
 import type { EventIngester } from "../ingestion.js";
+import type { UsageService } from "../usage.js";
 import { registerAnalysisRoutes } from "./analysis.js";
 import { registerEventRoutes } from "./events.js";
 import { registerGraphRoutes } from "./graph.js";
+import { registerUsageRoutes } from "./usage.js";
 
 export interface V1RoutesOptions {
   /** Without one, every /v1 route answers 503: the API refuses to guess who is calling. */
@@ -16,6 +18,8 @@ export interface V1RoutesOptions {
   analysis: AnalysisService | undefined;
   /** Without one, the routes that read a graph answer 503. */
   graph: GraphService | undefined;
+  /** Without one, `GET /v1/model-usage` answers 503. */
+  usage: UsageService | undefined;
 }
 
 /**
@@ -30,7 +34,7 @@ export interface V1RoutesOptions {
  */
 export function registerV1Routes(
   app: FastifyInstance,
-  { authenticator, ingester, analysis, graph }: V1RoutesOptions,
+  { authenticator, ingester, analysis, graph, usage }: V1RoutesOptions,
 ): void {
   void app.register(
     (v1, _options, done) => {
@@ -98,6 +102,7 @@ export function registerV1Routes(
       registerEventRoutes(v1, { ingester });
       registerAnalysisRoutes(v1, { analysis });
       registerGraphRoutes(v1, { graph });
+      registerUsageRoutes(v1, { usage });
 
       done();
     },

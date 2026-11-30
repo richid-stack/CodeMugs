@@ -25,9 +25,21 @@ describe("checkScopes", () => {
     expect(checkScopes([...API_KEY_SCOPES].reverse())).toEqual([...API_KEY_SCOPES]);
   });
 
+  it("knows the scope that reads spending, and never gives it to a key that did not ask", () => {
+    expect(API_KEY_SCOPES).toContain("usage:read");
+    expect(checkScopes(["usage:read"])).toEqual(["usage:read"]);
+    expect(checkScopes(["usage:read", "events:write"])).toEqual(["events:write", "usage:read"]);
+    expect(DEFAULT_API_KEY_SCOPES).not.toContain("usage:read");
+    // None includes another: reading spending is not reading analyses, and the reverse.
+    expect(checkScopes(["analysis:read", "analysis:write"])).not.toContain("usage:read");
+    expect(checkScopes(["usage:read"])).not.toContain("analysis:read");
+  });
+
   it.each([
     [[]],
     [["admin"]],
+    [["usage:write"]],
+    [["usage"]],
     [["events:write", "admin"]],
     [["EVENTS:WRITE"]],
     [["events:write "]],
@@ -65,6 +77,7 @@ describe("knownScopes", () => {
 
   it("drops what it does not know, and gives nothing for what is not a list", () => {
     expect(knownScopes(["analysis:read", "billing:admin"])).toEqual(["analysis:read"]);
+    expect(knownScopes(["usage:read", "usage:write"])).toEqual(["usage:read"]);
     for (const value of [null, undefined, "events:write", 1, {}]) {
       expect(knownScopes(value)).toEqual([]);
     }
