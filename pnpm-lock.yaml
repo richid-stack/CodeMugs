@@ -200,6 +200,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/auth
 
+  core/root-cause-analysis:
+    dependencies:
+      '@codemugs/model-gateway':
+        specifier: workspace:*
+        version: link:../../packages/model-gateway
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   core/system-graph:
     dependencies:
       '@codemugs/application-intelligence':
