@@ -384,6 +384,12 @@ importers:
 
   tests/demo-incidents:
     dependencies:
+      '@codemugs/model-gateway':
+        specifier: workspace:*
+        version: link:../../packages/model-gateway
+      '@codemugs/root-cause-analysis':
+        specifier: workspace:*
+        version: link:../../core/root-cause-analysis
       zod:
         specifier: 4.6.7
         version: 4.6.7

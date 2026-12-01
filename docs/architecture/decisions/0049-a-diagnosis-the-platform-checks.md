@@ -30,6 +30,6 @@ A model will answer every time, with confidence, whether or not the material let
 
 ## Planned (not built)
 
-- **A score against the five demo faults** ([ADR 0023](0023-the-incident-catalogue.md)): for each, make the faulty shop, run the detectors, give the finding, the customer's message and the shop's files, and ask whether the top hypothesis is in a file that the fault edits. The answer to "does this work" has to come from there, and five faults written by the shop's author are a test of the harness and not a benchmark.
+- **A score against the five demo faults** ([ADR 0023](0023-the-incident-catalogue.md)): built since, with the file shown and withheld, in [ADR 0050](0050-measuring-a-diagnosis-shown-and-withheld.md), and tested with scripted models only. The answer to "does this work" has to come from a real model, and five faults written by the shop's author are a test of the harness and not a benchmark.
 - **A run on a real model** (Groq and Gemini free tiers, with synthetic data only), by hand and recorded, as the live check was ([ADR 0046](0046-one-live-check-for-every-provider.md)). **Nothing has been asked of a real model by this code.**
 - Choosing the files from the system graph, evidence that argues _against_ a hypothesis, the people and users affected, several findings at once, and making it a job or a route.

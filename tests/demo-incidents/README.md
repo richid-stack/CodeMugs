@@ -30,6 +30,8 @@ Difficulty is the author's judgement: 1 is a bug that a reader finds from the sy
 | `traffic/run-tests.ts`   | Runs a copy's tests with Node's test runner and prints how each went                                        |
 | `traffic/run-traffic.ts` | Starts a copy and sends it a day's traffic over HTTP, the same for the same seed                            |
 | `src/incidents.test.ts`  | The proof for the shop on main and for each incident                                                        |
+| `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050)      |
+| `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                      |
 
 ## Use
 
@@ -44,6 +46,24 @@ const { failing, findings } = await evaluateShop("/tmp/copy", 1); // seed 1
 ```
 
 `evaluateShop` is the verdict on a copy: which of its tests fail, and what the detectors find in its telemetry. It does not know who made the change in a copy, which is the point.
+
+## Evaluating a diagnosis
+
+[`@codemugs/root-cause-analysis`](../../core/root-cause-analysis/README.md) asks a model where a fault is. This package grades it ([ADR 0050](../../docs/architecture/decisions/0050-measuring-a-diagnosis-shown-and-withheld.md)). For each incident there are two cases, from the same faulty copy and the same finding (what the detector made, what the customer said, and the shop's source files, never the cause, the title or the edits):
+
+- **`full`**: every source file is shown. Right is a top hypothesis in a file that the fault edits.
+- **`withheld`**: the file that the fault edits is left out. Right is "insufficient evidence"; naming a file is **blaming**, a made-up answer that a true quote supports.
+
+```ts
+import { buildCases } from "./src/diagnosis-cases.js";
+import { formatReport, runDiagnosisEvaluation } from "./src/diagnosis-run.js";
+
+const cases = await buildCases(await loadIncidents());
+const report = await runDiagnosisEvaluation({ gateway, context: { organisationId }, cases });
+console.log(formatReport(report)); // ids, paths, outcomes, counts, tokens and cost; nothing a model wrote
+```
+
+The tests use scripted models (right when shown and cautious when not, never able to say, sure of the wrong file, inventing quotes, a provider that is down) to show that the grading tells them apart. **No real model has been measured yet.**
 
 ```bash
 pnpm --filter @codemugs/demo-incidents test        # about 30 seconds: the proofs run the shop many times
