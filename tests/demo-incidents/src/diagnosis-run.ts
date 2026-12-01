@@ -65,8 +65,11 @@ export interface RunOptions {
   readonly sleep?: (milliseconds: number) => Promise<void>;
 }
 
-/** The longest pause between two cases that is accepted: ten minutes. */
-export const MAX_PAUSE_MS = 600_000;
+/**
+ * The longest pause between two cases that is accepted: two minutes, which outlasts any limit on requests
+ * in a minute and keeps a run of ten cases (each of which may take two minutes) inside the workflow's hour.
+ */
+export const MAX_PAUSE_MS = 120_000;
 
 const RUN_ID = /^[0-9a-f]{8}$/;
 

@@ -509,11 +509,11 @@ describe("pausing between the cases", () => {
     expect(run.waits).toEqual([]);
   });
 
-  it("accepts a pause of ten minutes and no longer, and a whole number of milliseconds", async () => {
-    expect(MAX_PAUSE_MS).toBe(600_000);
+  it("accepts a pause of two minutes and no longer, and a whole number of milliseconds", async () => {
+    expect(MAX_PAUSE_MS).toBe(120_000);
     const longest = waiting(MAX_PAUSE_MS);
     await runDiagnosisEvaluation({ ...longest.options, cases: cases.slice(0, 2) });
-    expect(longest.waits).toEqual([600_000]);
+    expect(longest.waits).toEqual([120_000]);
     for (const bad of [-1, 1.5, MAX_PAUSE_MS + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
       await expect(runDiagnosisEvaluation(waiting(bad).options), String(bad)).rejects.toThrow(
         RangeError,

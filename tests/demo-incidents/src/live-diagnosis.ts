@@ -25,7 +25,7 @@ import {
  *
  * It prints, for each case, the incident, the variant, the outcome and the tokens, and then the
  * report. It never prints the key, and never what a model wrote. When the provider refuses a request
- * it prints the status and what the provider said, cut and with the key taken out, because that is how
+ * it prints the status and what the provider said, with the key taken out, on one line and cut, because that is how
  * a limit or a mistake in a request is found, and the text sent is the demo shop's.
  */
 
@@ -91,10 +91,15 @@ export async function runLiveDiagnosis(
     const response = await send(input, init);
     if (response.status >= 400) {
       try {
-        const text = (await response.clone().text()).slice(0, REFUSAL_CHARACTERS);
-        out(
-          `      the provider answered ${String(response.status)}: ${text.split(key).join("[key]")}`,
-        );
+        // In this order: the key is taken out of the whole body, so that one that crosses the cut is not
+        // left in part; then anything that could end the line or forge another is made a space, because
+        // the provider wrote it; and only then is it cut.
+        const text = (await response.clone().text())
+          .split(key)
+          .join("[key]")
+          .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
+          .slice(0, REFUSAL_CHARACTERS);
+        out(`      the provider answered ${String(response.status)}: ${text}`);
       } catch {
         out(`      the provider answered ${String(response.status)}`);
       }

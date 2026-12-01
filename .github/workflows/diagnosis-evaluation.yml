@@ -62,7 +62,7 @@ on:
         default: "1000000"
         type: string
       pause_seconds:
-        description: Seconds to wait between one case and the next, so that a free tier's limit on requests in a minute is not what is measured (a whole number up to 600)
+        description: Seconds to wait between one case and the next, so that a free tier's limit on requests in a minute is not what is measured (a whole number up to 120)
         required: false
         default: "10"
         type: string
@@ -86,8 +86,9 @@ jobs:
     # The environment refuses any other branch as well. This keeps a run from even being asked for.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Ten cases, each of which may take two minutes, and the pauses between them.
-    timeout-minutes: 40
+    # Ten cases, each of which may take two minutes, and nine pauses of up to two minutes: 38 minutes at the
+    # most, and the install and the build.
+    timeout-minutes: 60
     environment: model-provider
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

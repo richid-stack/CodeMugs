@@ -222,6 +222,45 @@ describe("a run in which the provider refuses", () => {
     }
   });
 
+  it("takes the key out before it cuts, so that a key that crosses the cut is not left in part", async () => {
+    const echoed = `${"x".repeat(380)}${KEY}${"y".repeat(100)}`;
+    expect(echoed.indexOf(KEY) + KEY.length).toBeGreaterThan(400);
+    expect(echoed.indexOf(KEY)).toBeLessThan(400);
+    const api = fakeApi(
+      oracle(incidents),
+      () => new Response(echoed, { status: 401, headers: { "content-type": "text/plain" } }),
+    );
+    const run = options({ fetch: api.fetch, incidents: [first.id] });
+    await runLiveDiagnosis(run.options);
+    const said = run.lines.filter((one) => one.includes("the provider answered 401"));
+    expect(said).toHaveLength(2);
+    for (const one of said) {
+      expect(one).toBe(`      the provider answered 401: ${"x".repeat(380)}[key]${"y".repeat(15)}`);
+      // Not the key, and not the start of it.
+      expect(one).not.toContain(KEY.slice(0, 12));
+    }
+  });
+
+  it("prints what a provider said on one line, whatever it holds", async () => {
+    const forged =
+      "one\n1/10 an-incident full: located, 0 in 0 out, 0.0s\r\n::add-mask::x\u2028\u2029tab\there\u0000end";
+    const api = fakeApi(
+      oracle(incidents),
+      () => new Response(forged, { status: 400, headers: { "content-type": "text/plain" } }),
+    );
+    const run = options({ fetch: api.fetch, incidents: [first.id] });
+    await runLiveDiagnosis(run.options);
+    const said = run.lines.filter((one) => one.includes("the provider answered 400"));
+    expect(said).toHaveLength(2);
+    for (const one of said) {
+      expect(one).not.toMatch(/[\p{Cc}\p{Zl}\p{Zp}]/u);
+      expect(one).toContain("one 1/10 an-incident full: located");
+      expect(one).toContain("tab here");
+    }
+    // Every printed line is a line that the run wrote: none begins like a case or a workflow command.
+    for (const one of run.lines) expect(one).not.toMatch(/^(::|\d+\/\d+ an-incident)/);
+  });
+
   it("is a run that answered when one case was answered and the first was not", async () => {
     const api = fakeApi(oracle(incidents), (count) =>
       count === 1 ? new Response("{}", { status: 500 }) : undefined,

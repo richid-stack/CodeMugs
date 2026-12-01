@@ -34,13 +34,14 @@ describe("the settings of the diagnosis evaluation, from the environment", () =>
     expect(settings.incidents).toEqual([]);
   });
 
-  it("takes a pause in whole seconds, up to ten minutes, and nothing else", () => {
+  it("takes a pause in whole seconds, up to two minutes, and nothing else", () => {
     expect(settingsOf({ ...GOOD, CODEMUGS_EVALUATION_PAUSE_SECONDS: "0" }).pauseMs).toBe(0);
     expect(settingsOf({ ...GOOD, CODEMUGS_EVALUATION_PAUSE_SECONDS: "7" }).pauseMs).toBe(7_000);
-    expect(settingsOf({ ...GOOD, CODEMUGS_EVALUATION_PAUSE_SECONDS: "600" }).pauseMs).toBe(600_000);
+    expect(settingsOf({ ...GOOD, CODEMUGS_EVALUATION_PAUSE_SECONDS: "120" }).pauseMs).toBe(120_000);
     // Empty is the default, as it is when a workflow input is left empty.
     expect(settingsOf({ ...GOOD, CODEMUGS_EVALUATION_PAUSE_SECONDS: "" }).pauseMs).toBe(10_000);
     for (const bad of [
+      "121",
       "601",
       "1000",
       "99999999999999999999999",
@@ -52,7 +53,7 @@ describe("the settings of the diagnosis evaluation, from the environment", () =>
       "1e2",
     ]) {
       expect(errorOf({ ...GOOD, CODEMUGS_EVALUATION_PAUSE_SECONDS: bad }), bad).toBe(
-        "CODEMUGS_EVALUATION_PAUSE_SECONDS is not a whole number of seconds up to 600",
+        "CODEMUGS_EVALUATION_PAUSE_SECONDS is not a whole number of seconds up to 120",
       );
     }
   });

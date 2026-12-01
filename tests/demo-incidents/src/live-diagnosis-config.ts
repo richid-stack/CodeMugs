@@ -6,7 +6,7 @@ import { MAX_PAUSE_MS } from "./diagnosis-run.js";
  * provider check is told (`readSettings`) and two settings of its own. A message names a variable and
  * never a value, because a value can be the key.
  *
- * - `CODEMUGS_EVALUATION_PAUSE_SECONDS`: a whole number of seconds, at most 600, waited between cases.
+ * - `CODEMUGS_EVALUATION_PAUSE_SECONDS`: a whole number of seconds, at most 120, waited between cases.
  *   Default 10.
  * - `CODEMUGS_EVALUATION_INCIDENTS`: ids of faults, separated by commas. Default: all of them.
  */
