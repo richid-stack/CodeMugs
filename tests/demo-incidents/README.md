@@ -64,7 +64,7 @@ const report = await runDiagnosisEvaluation({ gateway, context: { organisationId
 console.log(formatReport(report)); // ids, paths, outcomes, counts, tokens and cost; nothing a model wrote
 ```
 
-The tests use scripted models (right when shown and cautious when not, never able to say, sure of the wrong file, inventing quotes, a provider that is down) to show that the grading tells them apart. **No real model has been measured yet.**
+The tests use scripted models (right when shown and cautious when not, never able to say, sure of the wrong file, inventing quotes, a provider that is down) to show that the grading tells them apart. **Real runs are recorded below.**
 
 ### Against a real provider
 
@@ -75,6 +75,18 @@ pnpm --filter "@codemugs/demo-incidents..." build   # the workflow does this; it
 ```
 
 **Ten cases that the shop's author wrote are not a benchmark.** The tests use a stand-in for the API, not a real one.
+
+#### Recorded runs
+
+By hand from `main`, 2026-12-01, free keys, the demo shop only ([ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md), decision 10). Each case was asked once.
+
+| Provider and model                                                              | Shown: located | Withheld: said "not enough" | Cases refused | What it says                                                                                               |
+| ------------------------------------------------------------------------------- | -------------- | --------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
+| Gemini API, `gemini-flash-lite-latest`                                          | 5 of 5         | 5 of 5                      | 0 of 10       | A first sight of one small model on easy cases that the author wrote                                       |
+| Groq, `openai/gpt-oss-20b` (`reasoning_effort: low`)                            | none answered  | 1 of 2 answered             | 8 of 10       | The tier allows 8,000 tokens a minute and a case is about 8,100: **it cannot take one. Not a measurement** |
+| Groq, `llama-3.3-70b-versatile` and `meta-llama/llama-4-scout-17b-16e-instruct` | none           | none                        | 10 of 10 each | `404`, the account does not have them. Nothing measured                                                    |
+
+Inputs are 7,000 to 9,000 tokens a case by the providers' counts. A model that always said "not enough" would score 5 of 5 on the withheld cases, so those only mean something beside the shown ones.
 
 ```bash
 pnpm --filter @codemugs/demo-incidents test        # about 30 seconds: the proofs run the shop many times
