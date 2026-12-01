@@ -5,12 +5,18 @@
   "type": "module",
   "description": "Labelled faults for the demo shop, with the proof that each one is detected and removed. The answers live here and never in the shop.",
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "clean": "rm -rf dist"
   },
   "dependencies": {
     "@codemugs/model-gateway": "workspace:*",
+    "@codemugs/model-provider-check": "workspace:*",
     "@codemugs/root-cause-analysis": "workspace:*",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@codemugs/configuration": "workspace:*"
   }
 }

@@ -31,6 +31,7 @@ Difficulty is the author's judgement: 1 is a bug that a reader finds from the sy
 | `traffic/run-traffic.ts` | Starts a copy and sends it a day's traffic over HTTP, the same for the same seed                            |
 | `src/incidents.test.ts`  | The proof for the shop on main and for each incident                                                        |
 | `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050)      |
+| `src/live-diagnosis*.ts` | Runs the evaluation against a real provider's API, by hand, with the demo shop's data only (ADR 0051)       |
 | `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                      |
 
 ## Use
@@ -64,6 +65,16 @@ console.log(formatReport(report)); // ids, paths, outcomes, counts, tokens and c
 ```
 
 The tests use scripted models (right when shown and cautious when not, never able to say, sure of the wrong file, inventing quotes, a provider that is down) to show that the grading tells them apart. **No real model has been measured yet.**
+
+### Against a real provider
+
+The workflow **Diagnosis evaluation** (Actions, run by hand, from `main` only) asks one model about the five faults, twice each, and prints each case's outcome and then the report ([ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md)). It uses the keys of the `model-provider` environment, one step for each provider, as the provider check does. It sends the demo shop's own synthetic data and nothing else: there is no way to put anything of a customer's in front of a provider through it, and that is the only reason a free tier is declared to take source, telemetry and a customer's message. Settings, besides the provider check's: `pause_seconds` (default 10, at most 120, so that a limit on requests in a minute is not what is measured) and `incidents` (ids, default all five). The run's exit code is 0 if any case was answered, 1 if none was (that is not a measurement), 2 for a setting that is not valid, 3 if the run itself failed (the name of the error is printed, never its message). A provider's refusal (a limit, a wrong model name) is printed with its status and is a result.
+
+```bash
+pnpm --filter "@codemugs/demo-incidents..." build   # the workflow does this; it runs node tests/demo-incidents/dist/live-diagnosis-main.js
+```
+
+**Ten cases that the shop's author wrote are not a benchmark.** The tests use a stand-in for the API, not a real one.
 
 ```bash
 pnpm --filter @codemugs/demo-incidents test        # about 30 seconds: the proofs run the shop many times
