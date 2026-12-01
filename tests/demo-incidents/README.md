@@ -52,7 +52,7 @@ const { failing, findings } = await evaluateShop("/tmp/copy", 1); // seed 1
 [`@codemugs/root-cause-analysis`](../../core/root-cause-analysis/README.md) asks a model where a fault is. This package grades it ([ADR 0050](../../docs/architecture/decisions/0050-measuring-a-diagnosis-shown-and-withheld.md)). For each incident there are two cases, from the same faulty copy and the same finding (what the detector made, what the customer said, and the shop's source files, never the cause, the title or the edits):
 
 - **`full`**: every source file is shown. Right is a top hypothesis in a file that the fault edits.
-- **`withheld`**: the file that the fault edits is left out. Right is "insufficient evidence"; naming a file is **blaming**, a made-up answer that a true quote supports.
+- **`withheld`**: the file that the fault edits is left out. Right is the **model** saying that the evidence is insufficient; naming a file is **blaming**, a made-up answer that a true quote supports (also when the check then threw it out).
 
 ```ts
 import { buildCases } from "./src/diagnosis-cases.js";

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { ModelError, type CallContext, type ModelGateway } from "@codemugs/model-gateway";
 import { investigate, type Checks } from "@codemugs/root-cause-analysis";
 import type { DiagnosisCase, Variant } from "./diagnosis-cases.js";
@@ -48,6 +49,24 @@ export interface RunOptions {
   readonly cases: readonly DiagnosisCase[];
   /** Called after each case, so that a long run can be followed. */
   readonly onResult?: (result: CaseResult) => void;
+  /**
+   * Tells this run from another. It is in each case's task id, because a task's budget is counted over
+   * all time (ADR 0042) and a later run for the same organisation must not start with an earlier
+   * one's spending. Eight lower-case hexadecimal characters; one is made if none is given.
+   */
+  readonly runId?: string;
+}
+
+const RUN_ID = /^[0-9a-f]{8}$/;
+
+/** `dx-<run>-<number of the case>-<incident>-<variant>`: at most 58 characters, and different for every case of a run. */
+export function taskIdOf(
+  runId: string,
+  index: number,
+  incidentId: string,
+  variant: Variant,
+): string {
+  return `dx-${runId}-${index}-${incidentId.slice(0, 32)}-${variant}`;
 }
 
 function emptyOutcomes(): Record<Outcome, number> {
@@ -60,9 +79,14 @@ function emptyOutcomes(): Record<Outcome, number> {
  * and why. A case that the investigation will not take is a mistake in the harness, and is thrown.
  */
 export async function runDiagnosisEvaluation(options: RunOptions): Promise<DiagnosisReport> {
+  const runId = options.runId ?? randomBytes(4).toString("hex");
+  if (!RUN_ID.test(runId)) throw new RangeError("a run id is eight hexadecimal characters");
   const results: CaseResult[] = [];
-  for (const item of options.cases) {
-    const context = { ...options.context, taskId: `diagnose-${item.incidentId}-${item.variant}` };
+  for (const [index, item] of options.cases.entries()) {
+    const context = {
+      ...options.context,
+      taskId: taskIdOf(runId, index, item.incidentId, item.variant),
+    };
     let result: CaseResult;
     try {
       const diagnosis = await investigate(options.gateway, context, item.input);
@@ -85,6 +109,9 @@ export async function runDiagnosisEvaluation(options: RunOptions): Promise<Diagn
       };
     } catch (error) {
       if (!(error instanceof ModelError)) throw error;
+      // A call that failed may still have been billed (an answer that was cut short, refused or not
+      // valid), and the gateway keeps what each attempt used. A failure that cost nothing says zero.
+      const last = error.attempts.at(-1);
       result = {
         incidentId: item.incidentId,
         variant: item.variant,
@@ -95,11 +122,11 @@ export async function runDiagnosisEvaluation(options: RunOptions): Promise<Diagn
         hypotheses: 0,
         checks: null,
         failure: error.code,
-        provider: null,
-        model: null,
-        inputTokens: 0,
-        outputTokens: 0,
-        costMicros: 0,
+        provider: last?.provider ?? null,
+        model: last?.model ?? null,
+        inputTokens: error.attempts.reduce((sum, one) => sum + (one.usage?.inputTokens ?? 0), 0),
+        outputTokens: error.attempts.reduce((sum, one) => sum + (one.usage?.outputTokens ?? 0), 0),
+        costMicros: error.costMicros,
       };
     }
     results.push(result);

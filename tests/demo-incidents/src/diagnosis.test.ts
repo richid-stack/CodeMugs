@@ -1,16 +1,19 @@
 import { randomUUID } from "node:crypto";
 import {
+  createMemoryBudget,
   createMockProvider,
   createModelGateway,
   permitClasses,
   unlimitedBudget,
+  type CallContext,
   type ModelProvider,
+  type ModelRequest,
 } from "@codemugs/model-gateway";
 import { INVESTIGATION_LIMITS, prepareInput, type Diagnosis } from "@codemugs/root-cause-analysis";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadIncidents } from "./catalogue.js";
 import { buildCases, readShopSource, type DiagnosisCase } from "./diagnosis-cases.js";
-import { formatReport, runDiagnosisEvaluation, summarise } from "./diagnosis-run.js";
+import { formatReport, runDiagnosisEvaluation, summarise, taskIdOf } from "./diagnosis-run.js";
 import { scoreDiagnosis } from "./diagnosis-score.js";
 import { SHOP_DIRECTORY } from "./materialise.js";
 import type { Incident } from "./schema.js";
@@ -123,12 +126,22 @@ describe("scoring a diagnosis", () => {
     confidence: 0.5,
     evidence: [{ source: file, quote: "a quote that is long enough" }],
   });
-  const diagnosed = (...files: string[]): Pick<Diagnosis, "verdict" | "hypotheses"> => ({
+  type Given = Pick<Diagnosis, "verdict" | "reason" | "hypotheses">;
+  const diagnosed = (...files: string[]): Given => ({
     verdict: "diagnosed",
+    reason: null,
     hypotheses: files.map(hypothesis),
   });
-  const insufficient: Pick<Diagnosis, "verdict" | "hypotheses"> = {
+  /** The model said that it cannot tell. */
+  const insufficient: Given = {
     verdict: "insufficient_evidence",
+    reason: "model_insufficient",
+    hypotheses: [],
+  };
+  /** The model gave a diagnosis, and the check threw all of it out. */
+  const thrownOut: Given = {
+    verdict: "insufficient_evidence",
+    reason: "no_supported_hypothesis",
     hypotheses: [],
   };
   const culprits = ["src/orders.ts"];
@@ -180,6 +193,18 @@ describe("scoring a diagnosis", () => {
         right: false,
       });
     }
+  });
+
+  it("does not call a diagnosis that the check threw out a model's saying that it cannot tell", () => {
+    expect(scoreDiagnosis("full", culprits, thrownOut)).toEqual({
+      outcome: "unsupported",
+      right: false,
+    });
+    // Nothing reaches a reader, and the model still made something up where it could not know.
+    expect(scoreDiagnosis("withheld", culprits, thrownOut)).toEqual({
+      outcome: "blamed",
+      right: false,
+    });
   });
 
   it("knows a file that the fault edits among several", () => {
@@ -239,10 +264,19 @@ describe("evaluating a model", () => {
 
   it("finds that a model that invents its quotes is caught by the check, and counted", async () => {
     const report = await run(inventsQuotes(incidents));
-    // On `full` the file is right and nothing supports it: insufficient evidence, and a miss. On
-    // `withheld` the file was not shown, so the hypothesis is dropped for that, and it is right.
-    expect(report.summary.full).toMatchObject({ right: 0, outcomes: { abstained: 5 } });
-    expect(report.summary.withheld).toMatchObject({ right: 5, outcomes: { abstained: 5 } });
+    // The result of the platform is "insufficient evidence" in every case, and nothing reaches a
+    // reader. The model did not say that it could not tell: it made a diagnosis up each time, and is
+    // graded for that. On `full` the file is right and nothing supports it (`unsupported`). On
+    // `withheld` the file was not shown, so it could only have been made up (`blamed`).
+    expect(report.summary.full).toMatchObject({
+      right: 0,
+      outcomes: { unsupported: 5, abstained: 0 },
+    });
+    expect(report.summary.withheld).toMatchObject({
+      right: 0,
+      outcomes: { blamed: 5, abstained: 0 },
+    });
+    expect(report.results.every((result) => result.hypotheses === 0)).toBe(true);
     expect(report.totals.hypothesesProposed).toBe(10);
     expect(report.totals.hypothesesDropped).toBe(10);
     expect(report.totals.quotesNotFound).toBe(5);
@@ -278,30 +312,155 @@ describe("evaluating a model", () => {
     ).rejects.toMatchObject({ name: "InvestigationError", code: "no_files" });
   });
 
-  it("names a task for each case, so that a budget can limit each", async () => {
-    const provider = scriptedProvider(abstainer);
-    const tasks: string[] = [];
-    const gateway = {
-      call: (
-        callContext: { taskId?: string },
-        ...rest: Parameters<ReturnType<typeof gatewayOf>["call"]> extends [unknown, ...infer R]
-          ? R
-          : never
-      ) => {
-        tasks.push(callContext.taskId ?? "");
-        return gatewayOf(provider).call({ organisationId: randomUUID() }, ...rest);
-      },
-    };
-    await runDiagnosisEvaluation({
-      gateway: gateway as never,
+  it("counts what a failed call was billed, and not zero", async () => {
+    // The provider answers, says what it used, and the answer is not JSON.
+    const provider = createMockProvider({
+      steps: [{ text: "not json at all", inputTokens: 1_000, outputTokens: 50 }],
+    });
+    const report = await runDiagnosisEvaluation({
+      gateway: gatewayOf(provider),
       context: context(),
       cases: cases.slice(0, 2),
     });
+    for (const result of report.results) {
+      expect(result).toMatchObject({
+        outcome: "failed",
+        failure: "output_invalid",
+        provider: "mock",
+        model: "mock-model",
+      });
+      expect(result.inputTokens).toBeGreaterThanOrEqual(1_000);
+      expect(result.inputTokens % 1_000).toBe(0);
+      expect(result.outputTokens).toBe((result.inputTokens / 1_000) * 50);
+      expect(result.costMicros).toBeGreaterThan(0);
+    }
+    expect(report.totals.costMicros).toBe(
+      report.results.reduce((total, result) => total + result.costMicros, 0),
+    );
+    expect(report.totals.inputTokens).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it("counts nothing for a call that failed before any provider was asked", async () => {
+    const gateway = createModelGateway({
+      providers: [scriptedProvider(abstainer)],
+      policy: permitClasses(["telemetry"]),
+      budget: unlimitedBudget(),
+    });
+    const report = await runDiagnosisEvaluation({
+      gateway,
+      context: context(),
+      cases: cases.slice(0, 1),
+    });
+    expect(report.results[0]).toMatchObject({
+      outcome: "failed",
+      failure: "not_permitted",
+      provider: null,
+      model: null,
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicros: 0,
+    });
+  });
+});
+
+describe("task ids", () => {
+  const record = () => {
+    const tasks: string[] = [];
+    const inner = gatewayOf(scriptedProvider(abstainer));
+    const gateway = {
+      call: <T>(callContext: CallContext, request: ModelRequest<T>) => {
+        tasks.push(callContext.taskId ?? "");
+        return inner.call(callContext, request);
+      },
+    };
+    return { gateway, tasks };
+  };
+
+  it("name each case of a run, and the run, so that a budget can limit each", async () => {
+    const { gateway, tasks } = record();
+    await runDiagnosisEvaluation({
+      gateway,
+      context: context(),
+      cases: cases.slice(0, 3),
+      runId: "0123abcd",
+    });
     expect(tasks).toEqual([
-      `diagnose-${cases[0]?.incidentId}-full`,
-      `diagnose-${cases[0]?.incidentId}-withheld`,
+      `dx-0123abcd-0-${cases[0]?.incidentId}-full`,
+      `dx-0123abcd-1-${cases[1]?.incidentId}-withheld`,
+      `dx-0123abcd-2-${cases[2]?.incidentId}-full`,
     ]);
-    for (const task of tasks) expect(task).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  });
+
+  it("are different for every case of a run even when incident ids start alike, and fit the gateway", () => {
+    const long = "a".repeat(60);
+    const ids = [0, 1, 2, 3].map((index) =>
+      taskIdOf(
+        "0123abcd",
+        index,
+        `${long}${index}`.slice(0, 60),
+        index % 2 === 0 ? "full" : "withheld",
+      ),
+    );
+    expect(new Set(ids).size).toBe(4);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(taskIdOf("0123abcd", 123, "b".repeat(60), "withheld").length).toBeLessThanOrEqual(64);
+  });
+
+  it("are different for another run, and one is made if none is given", async () => {
+    const first = record();
+    const second = record();
+    await runDiagnosisEvaluation({
+      gateway: first.gateway,
+      context: context(),
+      cases: cases.slice(0, 1),
+    });
+    await runDiagnosisEvaluation({
+      gateway: second.gateway,
+      context: context(),
+      cases: cases.slice(0, 1),
+    });
+    expect(first.tasks[0]).toMatch(/^dx-[0-9a-f]{8}-0-/);
+    expect(first.tasks[0]).not.toBe(second.tasks[0]);
+  });
+
+  it("refuse a run id that is not eight hexadecimal characters", async () => {
+    for (const runId of ["", "0123abc", "0123abcde", "0123ABCD", "0123abcg", "../abcd"]) {
+      await expect(
+        runDiagnosisEvaluation({
+          gateway: gatewayOf(scriptedProvider(abstainer)),
+          context: context(),
+          cases: cases.slice(0, 1),
+          runId,
+        }),
+      ).rejects.toThrow(RangeError);
+    }
+  });
+
+  it("keep one run's spending from counting against another's, for the same organisation", async () => {
+    const organisationId = randomUUID();
+    const gateway = createModelGateway({
+      providers: [scriptedProvider(abstainer)],
+      policy: permitClasses(["telemetry", "customer_communications", "source_code"]),
+      // Room for one run of a case and not for two on the same task. A call reserves its worst case
+      // first (about 17,000 micros here: the shop's source at the gateway's estimate of a token for
+      // three characters, and the largest answer) and is charged what it used (about 7,500). So
+      // 20,000 admits a case on a new task, and not on one that has had a call.
+      budget: createMemoryBudget({
+        limits: () => ({ organisationMonthlyMicros: 1_000_000_000, taskMicros: 20_000 }),
+      }),
+    });
+    const options = { gateway, context: { organisationId }, cases: cases.slice(0, 2) };
+    const failures = (report: Awaited<ReturnType<typeof runDiagnosisEvaluation>>) =>
+      report.results.filter((result) => result.failure !== null).map((result) => result.failure);
+
+    expect(failures(await runDiagnosisEvaluation({ ...options, runId: "aaaaaaaa" }))).toEqual([]);
+    // Another run, the same organisation: the tasks are new, and so are their limits.
+    expect(failures(await runDiagnosisEvaluation({ ...options, runId: "bbbbbbbb" }))).toEqual([]);
+    // The same run id again would have been on the first run's tasks, and the limit would have bitten.
+    expect(failures(await runDiagnosisEvaluation({ ...options, runId: "aaaaaaaa" }))).toEqual([
+      "budget_exceeded",
+      "budget_exceeded",
+    ]);
   });
 });
 

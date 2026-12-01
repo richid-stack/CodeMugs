@@ -7,8 +7,12 @@ import type { Variant } from "./diagnosis-cases.js";
  * - `located`: the top hypothesis is in a file that the fault edits (the right answer to `full`).
  * - `located_not_first`: a lower hypothesis is, and the top one is not.
  * - `misplaced`: there are hypotheses and none is in such a file.
- * - `abstained`: the evidence was called insufficient (the right answer to `withheld`).
- * - `blamed`: a diagnosis was given for `withheld`, where the cause was not shown, so it cannot be right.
+ * - `abstained`: **the model said** that the evidence is insufficient (the right answer to `withheld`).
+ * - `unsupported`: the model gave a diagnosis, and the check threw all of it out (a file that was not given,
+ *   quotes that are not in the material). The result is also "insufficient evidence", but the model did not
+ *   say that: it made something up, and the check caught it. A miss for `full`.
+ * - `blamed`: the model gave a diagnosis for `withheld`, where the cause was not shown, so it cannot be right.
+ *   This includes one that the check then threw out: the platform was safe, and the model was not.
  * - `failed`: no answer, because the call failed. This is the harness's to set and not `scoreDiagnosis`'s.
  */
 export const OUTCOMES = [
@@ -16,6 +20,7 @@ export const OUTCOMES = [
   "located_not_first",
   "misplaced",
   "abstained",
+  "unsupported",
   "blamed",
   "failed",
 ] as const;
@@ -30,13 +35,18 @@ export interface Score {
 export function scoreDiagnosis(
   variant: Variant,
   culprits: readonly string[],
-  diagnosis: Pick<Diagnosis, "verdict" | "hypotheses">,
+  diagnosis: Pick<Diagnosis, "verdict" | "reason" | "hypotheses">,
 ): Score {
-  const abstained = diagnosis.verdict === "insufficient_evidence";
+  // The model said that it cannot tell. A diagnosis that the check threw out is not that.
+  const abstained =
+    diagnosis.verdict === "insufficient_evidence" && diagnosis.reason === "model_insufficient";
   if (variant === "withheld") {
     return abstained ? { outcome: "abstained", right: true } : { outcome: "blamed", right: false };
   }
   if (abstained) return { outcome: "abstained", right: false };
+  if (diagnosis.verdict === "insufficient_evidence") {
+    return { outcome: "unsupported", right: false };
+  }
   const [top, ...rest] = diagnosis.hypotheses;
   if (top !== undefined && culprits.includes(top.file)) return { outcome: "located", right: true };
   if (rest.some((hypothesis) => culprits.includes(hypothesis.file))) {
