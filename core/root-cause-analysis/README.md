@@ -1,6 +1,6 @@
 # root-cause-analysis
 
-**Status:** In progress · Phase 4 Intelligence, first part ([ADR 0049](../../docs/architecture/decisions/0049-a-diagnosis-the-platform-checks.md)). The investigation core is written and tested with a scripted provider. **It has not been run against a real model, it has not been scored on the demo faults, and nothing calls it.**
+**Status:** In progress · Phase 4 Intelligence, first part ([ADR 0049](../../docs/architecture/decisions/0049-a-diagnosis-the-platform-checks.md)). The investigation core is written and tested with a scripted provider. **It has not been run against a real model, and nothing calls it.** A harness that grades it on the five demo faults is in [`tests/demo-incidents`](../../tests/demo-incidents/README.md) ([ADR 0050](../../docs/architecture/decisions/0050-measuring-a-diagnosis-shown-and-withheld.md)).
 
 Turns a finding into a ranked diagnosis with the evidence for it, and can conclude that the evidence is insufficient. The model proposes; the platform checks every quote against the material it was shown before anything is called a diagnosis.
 
@@ -50,4 +50,4 @@ pnpm --filter @codemugs/root-cause-analysis test
 
 ## Not built
 
-A score against the five demo faults, a run on a real model, choosing files from the system graph, evidence against a hypothesis, affected users, several findings at once, and a job or route that calls it.
+A run on a real model, choosing files from the system graph, evidence against a hypothesis, affected users, several findings at once, and a job or route that calls it.

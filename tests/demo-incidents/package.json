@@ -9,6 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@codemugs/model-gateway": "workspace:*",
+    "@codemugs/root-cause-analysis": "workspace:*",
     "zod": "4.6.7"
   }
 }
