@@ -55,7 +55,18 @@ export interface RunOptions {
    * one's spending. Eight lower-case hexadecimal characters; one is made if none is given.
    */
   readonly runId?: string;
+  /**
+   * How long to wait between one case and the next, in milliseconds, so that a free tier's limit on the
+   * requests in a minute is not what the run measures. Not before the first case or after the last.
+   * Default 0.
+   */
+  readonly pauseMs?: number;
+  /** Waits. Only a test changes this. */
+  readonly sleep?: (milliseconds: number) => Promise<void>;
 }
+
+/** The longest pause between two cases that is accepted: ten minutes. */
+export const MAX_PAUSE_MS = 600_000;
 
 const RUN_ID = /^[0-9a-f]{8}$/;
 
@@ -81,8 +92,15 @@ function emptyOutcomes(): Record<Outcome, number> {
 export async function runDiagnosisEvaluation(options: RunOptions): Promise<DiagnosisReport> {
   const runId = options.runId ?? randomBytes(4).toString("hex");
   if (!RUN_ID.test(runId)) throw new RangeError("a run id is eight hexadecimal characters");
+  const pauseMs = options.pauseMs ?? 0;
+  if (!Number.isSafeInteger(pauseMs) || pauseMs < 0 || pauseMs > MAX_PAUSE_MS) {
+    throw new RangeError(`a pause is a whole number of milliseconds, at most ${MAX_PAUSE_MS}`);
+  }
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const results: CaseResult[] = [];
   for (const [index, item] of options.cases.entries()) {
+    if (index > 0 && pauseMs > 0) await sleep(pauseMs);
     const context = {
       ...options.context,
       taskId: taskIdOf(runId, index, item.incidentId, item.variant),

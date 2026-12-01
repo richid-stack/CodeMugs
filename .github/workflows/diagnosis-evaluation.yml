@@ -1,0 +1,144 @@
+name: Diagnosis evaluation
+
+# Asks a real model, through the same investigation that the platform will use, about each of the
+# demo shop's five labelled faults, twice: once with the shop's source (the cause is there to be found)
+# and once without the file that the fault edits (the right answer is that the evidence is not
+# enough). It grades the answers and prints a report: for each case the outcome, and then the totals
+# (ADR 0050, ADR 0051). It is a measurement of one model on ten cases that the shop's author wrote, and
+# not a benchmark.
+#
+# What it sends is the demo shop's own synthetic source, one finding of its telemetry and a made-up
+# customer report, built from this repository's own files. There is no input, file or setting through
+# which anything else could be put in front of a provider, so a free tier, which may read and keep
+# what it is sent, is declared to take these three classes of data and nothing of a customer's is
+# at risk (ADR 0044, ADR 0051). It prints the outcome of each case, never the key and never what a model wrote.
+#
+# It runs only by hand, and only from main: each key is a secret of the `model-provider` environment,
+# which accepts runs of main alone, so a pull request cannot reach it. A free tier costs nothing and is
+# held back by the provider's own limits, which a case can run into (a refusal is a result, and the
+# report says how many cases failed and why). It is never run on a schedule or on a pull request.
+#
+# One step for each provider, each with only its own key in its environment: a key can never be sent
+# to a provider that it is not for.
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Which provider to ask
+        required: true
+        type: choice
+        options:
+          - groq
+          - gemini
+          - anthropic
+      model:
+        description: The model's name, as the provider spells it
+        required: true
+        type: string
+      structured_output:
+        description: For Groq and Gemini, how the answer is asked to be JSON (json_object or json_schema). Empty is the adapter's own choice, json_object for Groq and json_schema for Gemini
+        required: false
+        default: ""
+        type: string
+      reasoning_effort:
+        description: For Groq and Gemini, how much the model is asked to think (none, minimal, low, medium or high). Empty sends nothing, and the model's own default applies
+        required: false
+        default: ""
+        type: string
+      input_micros_per_million:
+        description: Upper bound for the price of input, in millionths of a US dollar for a million tokens. Empty is 0 for Groq and Gemini, 15000000 for Anthropic
+        required: false
+        default: ""
+        type: string
+      output_micros_per_million:
+        description: Upper bound for the price of output, in millionths of a US dollar for a million tokens. Empty is 0 for Groq and Gemini, 75000000 for Anthropic
+        required: false
+        default: ""
+        type: string
+      cap_micros:
+        description: What the whole run may spend, in millionths of a US dollar (1000000 is one dollar). A free tier spends nothing
+        required: true
+        default: "1000000"
+        type: string
+      pause_seconds:
+        description: Seconds to wait between one case and the next, so that a free tier's limit on requests in a minute is not what is measured (a whole number up to 600)
+        required: false
+        default: "10"
+        type: string
+      incidents:
+        description: Ids of the faults to ask about, separated by commas. Empty is all five
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # The same group as the provider check: both use a key whose limits are shared.
+  group: model-provider-check
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    name: Evaluate a diagnosis
+    # The environment refuses any other branch as well. This keeps a run from even being asked for.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Ten cases, each of which may take two minutes, and the pauses between them.
+    timeout-minutes: 40
+    environment: model-provider
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@codemugs/demo-incidents..." build
+      # A key is in the environment of the one step that is for its provider and of no other: install
+      # and build, which run code from dependencies, never see one. The inputs go in through the
+      # environment, never into the command line.
+      - name: Evaluate with Groq
+        if: inputs.provider == 'groq'
+        env:
+          CODEMUGS_MODEL_PROVIDER: groq
+          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_GROQ_API_KEY }}
+          CODEMUGS_MODEL_NAME: ${{ inputs.model }}
+          CODEMUGS_MODEL_STRUCTURED_OUTPUT: ${{ inputs.structured_output }}
+          CODEMUGS_MODEL_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
+          CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
+          CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
+          CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
+          CODEMUGS_EVALUATION_PAUSE_SECONDS: ${{ inputs.pause_seconds }}
+          CODEMUGS_EVALUATION_INCIDENTS: ${{ inputs.incidents }}
+        run: node tests/demo-incidents/dist/live-diagnosis-main.js
+      - name: Evaluate with Gemini
+        if: inputs.provider == 'gemini'
+        env:
+          CODEMUGS_MODEL_PROVIDER: gemini
+          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_GEMINI_API_KEY }}
+          CODEMUGS_MODEL_NAME: ${{ inputs.model }}
+          CODEMUGS_MODEL_STRUCTURED_OUTPUT: ${{ inputs.structured_output }}
+          CODEMUGS_MODEL_REASONING_EFFORT: ${{ inputs.reasoning_effort }}
+          CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
+          CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
+          CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
+          CODEMUGS_EVALUATION_PAUSE_SECONDS: ${{ inputs.pause_seconds }}
+          CODEMUGS_EVALUATION_INCIDENTS: ${{ inputs.incidents }}
+        run: node tests/demo-incidents/dist/live-diagnosis-main.js
+      - name: Evaluate with Anthropic
+        if: inputs.provider == 'anthropic'
+        env:
+          CODEMUGS_MODEL_PROVIDER: anthropic
+          CODEMUGS_MODEL_API_KEY: ${{ secrets.CODEMUGS_ANTHROPIC_API_KEY }}
+          CODEMUGS_MODEL_NAME: ${{ inputs.model }}
+          CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION: ${{ inputs.input_micros_per_million }}
+          CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION: ${{ inputs.output_micros_per_million }}
+          CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
+          CODEMUGS_EVALUATION_PAUSE_SECONDS: ${{ inputs.pause_seconds }}
+          CODEMUGS_EVALUATION_INCIDENTS: ${{ inputs.incidents }}
+        run: node tests/demo-incidents/dist/live-diagnosis-main.js

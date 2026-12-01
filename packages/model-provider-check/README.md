@@ -28,7 +28,7 @@ From the `Model provider check` workflow (`.github/workflows/model-provider-chec
 
 Each provider has a step of its own, with only its own key in its environment. The model's name is an input and has no default.
 
-**A free tier is checked as a free tier.** The price is `0` and `0`, and the provider is given no classes of data (the check sends only its own synthetic text); the key must be one on a free plan. For the Gemini API that is a project with billing switched off, which keeps it on the unpaid terms ([ADR 0044](../../docs/architecture/decisions/0044-a-providers-terms-for-data.md)).
+**A free tier is checked as a free tier.** The price is `0` and `0`, and the provider is given no classes of data (the check sends only its own synthetic text; `makeLiveProvider` can be told others, which only the diagnosis evaluation does, for the demo shop's data, [ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md)); the key must be one on a free plan. For the Gemini API that is a project with billing switched off, which keeps it on the unpaid terms ([ADR 0044](../../docs/architecture/decisions/0044-a-providers-terms-for-data.md)).
 
 Locally, `node dist/main.js` reads `CODEMUGS_MODEL_PROVIDER`, `CODEMUGS_MODEL_API_KEY`, `CODEMUGS_MODEL_NAME` and, optionally, `CODEMUGS_MODEL_INPUT_MICROS_PER_MILLION`, `CODEMUGS_MODEL_OUTPUT_MICROS_PER_MILLION`, `CODEMUGS_MODEL_CHECK_CAP_MICROS` and `CODEMUGS_MODEL_STRUCTURED_OUTPUT` (`json_object` or `json_schema`) and `CODEMUGS_MODEL_REASONING_EFFORT` (`none`, `minimal`, `low`, `medium` or `high`), the last two for Groq and Gemini. A message about a setting names the variable and never its value. Nothing in the platform calls the check.
 

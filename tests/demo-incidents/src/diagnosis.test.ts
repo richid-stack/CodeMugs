@@ -13,7 +13,13 @@ import { INVESTIGATION_LIMITS, prepareInput, type Diagnosis } from "@codemugs/ro
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadIncidents } from "./catalogue.js";
 import { buildCases, readShopSource, type DiagnosisCase } from "./diagnosis-cases.js";
-import { formatReport, runDiagnosisEvaluation, summarise, taskIdOf } from "./diagnosis-run.js";
+import {
+  formatReport,
+  MAX_PAUSE_MS,
+  runDiagnosisEvaluation,
+  summarise,
+  taskIdOf,
+} from "./diagnosis-run.js";
 import { scoreDiagnosis } from "./diagnosis-score.js";
 import { SHOP_DIRECTORY } from "./materialise.js";
 import type { Incident } from "./schema.js";
@@ -461,6 +467,69 @@ describe("task ids", () => {
       "budget_exceeded",
       "budget_exceeded",
     ]);
+  });
+});
+
+describe("pausing between the cases", () => {
+  const waiting = (pauseMs?: number) => {
+    const waits: number[] = [];
+    return {
+      waits,
+      options: {
+        gateway: gatewayOf(scriptedProvider(abstainer)),
+        context: context(),
+        cases,
+        ...(pauseMs === undefined ? {} : { pauseMs }),
+        sleep: (milliseconds: number) => {
+          waits.push(milliseconds);
+          return Promise.resolve();
+        },
+      },
+    };
+  };
+
+  it("waits between one case and the next, and not before the first or after the last", async () => {
+    const run = waiting(5);
+    await runDiagnosisEvaluation(run.options);
+    expect(run.waits).toEqual(Array.from({ length: cases.length - 1 }, () => 5));
+  });
+
+  it("does not wait unless it is told to, or when it is told to wait for nothing", async () => {
+    const none = waiting();
+    await runDiagnosisEvaluation(none.options);
+    expect(none.waits).toEqual([]);
+    const zero = waiting(0);
+    await runDiagnosisEvaluation(zero.options);
+    expect(zero.waits).toEqual([]);
+  });
+
+  it("waits between the cases and not after a run of one", async () => {
+    const run = waiting(5);
+    await runDiagnosisEvaluation({ ...run.options, cases: cases.slice(0, 1) });
+    expect(run.waits).toEqual([]);
+  });
+
+  it("accepts a pause of ten minutes and no longer, and a whole number of milliseconds", async () => {
+    expect(MAX_PAUSE_MS).toBe(600_000);
+    const longest = waiting(MAX_PAUSE_MS);
+    await runDiagnosisEvaluation({ ...longest.options, cases: cases.slice(0, 2) });
+    expect(longest.waits).toEqual([600_000]);
+    for (const bad of [-1, 1.5, MAX_PAUSE_MS + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(runDiagnosisEvaluation(waiting(bad).options), String(bad)).rejects.toThrow(
+        RangeError,
+      );
+    }
+  });
+
+  it("really waits when it is not given a way to", async () => {
+    const started = Date.now();
+    await runDiagnosisEvaluation({
+      gateway: gatewayOf(scriptedProvider(abstainer)),
+      context: context(),
+      cases: cases.slice(0, 2),
+      pauseMs: 40,
+    });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(35);
   });
 });
 

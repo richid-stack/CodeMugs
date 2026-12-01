@@ -109,6 +109,56 @@ describe("the providers that the check can reach", () => {
     expect(makeLiveProvider("anthropic", settings).capabilities.dataClasses).toBeUndefined();
   });
 
+  it("declares the classes of data that it is told to, for each provider, and only then", () => {
+    const settings = {
+      apiKey: new Secret(KEY),
+      model: "a-model",
+      price: FREE,
+      fetch: globalThis.fetch,
+      dataClasses: ["source_code", "telemetry"] as const,
+    };
+    for (const kind of LIVE_PROVIDERS) {
+      expect(makeLiveProvider(kind, settings).capabilities.dataClasses).toEqual([
+        "source_code",
+        "telemetry",
+      ]);
+    }
+    // A declared list is a copy: the caller's list is not the provider's.
+    const mine: ("source_code" | "telemetry")[] = ["source_code"];
+    const provider = makeLiveProvider("groq", { ...settings, dataClasses: mine });
+    mine.push("telemetry");
+    expect(provider.capabilities.dataClasses).toEqual(["source_code"]);
+    // An empty list is a provider that is sent no data, said on purpose.
+    expect(
+      makeLiveProvider("anthropic", { ...settings, dataClasses: [] }).capabilities.dataClasses,
+    ).toEqual([]);
+  });
+
+  it("keeps the sizes that the check has always used unless it is given others", () => {
+    const settings = {
+      apiKey: new Secret(KEY),
+      model: "a-model",
+      price: FREE,
+      fetch: globalThis.fetch,
+    };
+    const sizes = (kind: (typeof LIVE_PROVIDERS)[number], more: object = {}) => {
+      const { maxContextTokens, maxOutputTokens } = makeLiveProvider(kind, {
+        ...settings,
+        ...more,
+      }).capabilities;
+      return { maxContextTokens, maxOutputTokens };
+    };
+    expect(sizes("anthropic")).toEqual({ maxContextTokens: 200_000, maxOutputTokens: 1_000 });
+    expect(sizes("groq")).toEqual({ maxContextTokens: 100_000, maxOutputTokens: 1_000 });
+    expect(sizes("gemini")).toEqual({ maxContextTokens: 100_000, maxOutputTokens: 1_000 });
+    for (const kind of LIVE_PROVIDERS) {
+      expect(sizes(kind, { maxContextTokens: 50_000, maxOutputTokens: 4_000 })).toEqual({
+        maxContextTokens: 50_000,
+        maxOutputTokens: 4_000,
+      });
+    }
+  });
+
   it("keeps the price that it is given, for each provider", () => {
     for (const kind of LIVE_PROVIDERS) {
       const provider = makeLiveProvider(kind, {
