@@ -71,6 +71,11 @@ on:
         required: false
         default: ""
         type: string
+      file_characters:
+        description: If set, the files that each case shows are chosen for its evidence, with at most this many characters (ADR 0052). Empty shows every file of the shop. A free tier with a small limit on tokens in a minute needs this (a whole number)
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -116,6 +121,7 @@ jobs:
           CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
           CODEMUGS_EVALUATION_PAUSE_SECONDS: ${{ inputs.pause_seconds }}
           CODEMUGS_EVALUATION_INCIDENTS: ${{ inputs.incidents }}
+          CODEMUGS_EVALUATION_FILE_CHARACTERS: ${{ inputs.file_characters }}
         run: node tests/demo-incidents/dist/live-diagnosis-main.js
       - name: Evaluate with Gemini
         if: inputs.provider == 'gemini'
@@ -130,6 +136,7 @@ jobs:
           CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
           CODEMUGS_EVALUATION_PAUSE_SECONDS: ${{ inputs.pause_seconds }}
           CODEMUGS_EVALUATION_INCIDENTS: ${{ inputs.incidents }}
+          CODEMUGS_EVALUATION_FILE_CHARACTERS: ${{ inputs.file_characters }}
         run: node tests/demo-incidents/dist/live-diagnosis-main.js
       - name: Evaluate with Anthropic
         if: inputs.provider == 'anthropic'
@@ -142,4 +149,5 @@ jobs:
           CODEMUGS_MODEL_CHECK_CAP_MICROS: ${{ inputs.cap_micros }}
           CODEMUGS_EVALUATION_PAUSE_SECONDS: ${{ inputs.pause_seconds }}
           CODEMUGS_EVALUATION_INCIDENTS: ${{ inputs.incidents }}
+          CODEMUGS_EVALUATION_FILE_CHARACTERS: ${{ inputs.file_characters }}
         run: node tests/demo-incidents/dist/live-diagnosis-main.js

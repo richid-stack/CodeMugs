@@ -1,6 +1,6 @@
 # root-cause-analysis
 
-**Status:** In progress · Phase 4 Intelligence, first part ([ADR 0049](../../docs/architecture/decisions/0049-a-diagnosis-the-platform-checks.md)). The investigation core is written and tested with a scripted provider. **It has not been run against a real model, and nothing calls it.** A harness that grades it on the five demo faults is in [`tests/demo-incidents`](../../tests/demo-incidents/README.md) ([ADR 0050](../../docs/architecture/decisions/0050-measuring-a-diagnosis-shown-and-withheld.md)). A workflow runs that harness against a real provider by hand ([ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md)); it was run once on 2026-12-01 on two free tiers (a Gemini model located 5 of 5 faults; Groq's tier refused most cases for their size), which is a first sight and not a benchmark.
+**Status:** In progress · Phase 4 Intelligence, first part ([ADR 0049](../../docs/architecture/decisions/0049-a-diagnosis-the-platform-checks.md)). The investigation core is written and tested with a scripted provider. **It has not been run against a real model, and nothing calls it.** A harness that grades it on the five demo faults is in [`tests/demo-incidents`](../../tests/demo-incidents/README.md) ([ADR 0050](../../docs/architecture/decisions/0050-measuring-a-diagnosis-shown-and-withheld.md)). A workflow runs that harness against a real provider by hand ([ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md)); it was run once on 2026-12-01 on two free tiers (a Gemini model located 5 of 5 faults; Groq's tier refused most cases for their size), which is a first sight and not a benchmark. A function that chooses which files an investigation is shown, so that an input can be small enough for such a tier, is written, tested and measured on the demo shop ([ADR 0052](../../docs/architecture/decisions/0052-choosing-the-files-that-a-diagnosis-is-shown.md)); no real model has been asked about the files it chose.
 
 Turns a finding into a ranked diagnosis with the evidence for it, and can conclude that the evidence is insufficient. The model proposes; the platform checks every quote against the material it was shown before anything is called a diagnosis.
 
@@ -26,6 +26,25 @@ const diagnosis = await investigate(
 // diagnosis.usage: { provider, model, inputTokens, outputTokens, costMicros, redactions }
 ```
 
+## Choosing the files
+
+```ts
+import { chooseFiles } from "@codemugs/root-cause-analysis";
+
+const { files, anchored, omitted } = chooseFiles({
+  files: candidates, // { path, content }: what the caller can show; never more than it offers is returned
+  finding,
+  report,
+  map, // optional: the repository's facts (roles, routes, imports), as the analyser gives them
+  budget: { maxFiles: 8, maxCharacters: 12_000 }, // these are the defaults
+});
+// With no files there is nothing to ask a model about, and `investigate` refuses it (`no_files`).
+const diagnosis =
+  files.length > 0 ? await investigate(gateway, context, { finding, report, files }) : null;
+```
+
+A function of the evidence and the files, not a model: the same input gives the same choice, and what a file or a customer says cannot give it an instruction. A path that the evidence names comes first, then a route that a file serves (with the facts), then files that share the finding's words (BM25, so a word that every file has points nowhere), then what the best files import. **When nothing points anywhere it chooses nothing** (`anchored: false`) and does not fill the room. It is a heuristic and its quality is measured, on one small shop, in [ADR 0052](../../docs/architecture/decisions/0052-choosing-the-files-that-a-diagnosis-is-shown.md): at the default budget the fault's file was among the files chosen in 4 of 5 cases, and in 5 of 5 at 20,000 characters.
+
 ## What the check does
 
 - A hypothesis stays only if its **file is one that was given** and **at least one quote is found** in the source it names (`finding`, `report` or a file's path). Quotes are compared with whitespace runs as one space and everything else exact, and must be at least ten characters.
@@ -50,4 +69,4 @@ pnpm --filter @codemugs/root-cause-analysis test
 
 ## Not built
 
-A run on a real model, choosing files from the system graph, evidence against a hypothesis, affected users, several findings at once, and a job or route that calls it.
+A run on a real model with the chosen files, choosing from a whole repository (where the content to rank comes from is an open question), excerpts of files instead of whole ones, evidence against a hypothesis, affected users, several findings at once, and a job or route that calls it.

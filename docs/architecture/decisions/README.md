@@ -53,5 +53,6 @@
 | [0049](0049-a-diagnosis-the-platform-checks.md)                     | A diagnosis that the model proposes and the platform checks                         | Accepted for the part built  |
 | [0050](0050-measuring-a-diagnosis-shown-and-withheld.md)            | Measuring a diagnosis: with the file shown and with it withheld                     | Accepted for the part built  |
 | [0051](0051-running-the-diagnosis-evaluation-on-a-real-provider.md) | Running the diagnosis evaluation on a real provider, with the demo shop's data only | Accepted for the part built  |
+| [0052](0052-choosing-the-files-that-a-diagnosis-is-shown.md)        | Choosing the files that a diagnosis is shown                                        | Accepted for the part built  |
 
 See [0001](0001-record-architecture-decisions.md) for the format and when to write one.

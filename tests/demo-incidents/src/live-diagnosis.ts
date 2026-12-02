@@ -45,6 +45,8 @@ const REFUSAL_CHARACTERS = 400;
 export interface LiveDiagnosisOptions extends Settings {
   /** Which faults to run, by id. Default: all of them. An id that does not exist is an error. */
   readonly incidents?: readonly string[];
+  /** If set, the files of each case are chosen for its evidence, with at most this many characters (ADR 0052). Default: every file is shown. */
+  readonly fileCharacters?: number | null;
   /** Where the API is. Only a test changes this. */
   readonly baseUrl?: string;
   /** Waited between one case and the next, so that a limit on the requests in a minute is not what is measured. Default 0. */
@@ -83,7 +85,11 @@ export async function runLiveDiagnosis(
     throw new UnknownIncident();
   }
   const chosen = wanted.length === 0 ? all : all.filter((incident) => wanted.includes(incident.id));
-  const cases = await buildCases(chosen);
+  const fileCharacters = options.fileCharacters ?? null;
+  const cases = await buildCases(
+    chosen,
+    fileCharacters === null ? {} : { fileBudget: { maxCharacters: fileCharacters } },
+  );
 
   /** The real fetch, which says what the provider said about a refusal and nothing about what it answered. */
   const send = options.fetch ?? globalThis.fetch;
@@ -135,7 +141,7 @@ export async function runLiveDiagnosis(
 
   const pauseMs = options.pauseMs ?? 0;
   out(
-    `diagnosis evaluation: ${options.provider}, model ${options.model}, ${String(cases.length)} cases from ${String(chosen.length)} faults, pause ${String(pauseMs / 1000)}s`,
+    `diagnosis evaluation: ${options.provider}, model ${options.model}, ${String(cases.length)} cases from ${String(chosen.length)} faults, pause ${String(pauseMs / 1000)}s, ${fileCharacters === null ? "every file shown" : `files chosen, at most ${String(fileCharacters)} characters`}`,
   );
   let done = 0;
   let started = Date.now();

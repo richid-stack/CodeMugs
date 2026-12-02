@@ -13,3 +13,12 @@ export type {
 } from "./input.js";
 export { InvestigationError } from "./errors.js";
 export type { InvestigationErrorCode } from "./errors.js";
+export { CHOOSE_LIMITS, DEFAULT_FILE_BUDGET, chooseFiles } from "./choose.js";
+export type {
+  Choice,
+  ChooseInput,
+  FileBudget,
+  Reason,
+  RepositoryMap,
+  Selection,
+} from "./choose.js";
