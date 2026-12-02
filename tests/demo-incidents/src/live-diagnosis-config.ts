@@ -1,4 +1,5 @@
 import { readSettings, type Settings } from "@codemugs/model-provider-check";
+import { CHOOSE_LIMITS } from "@codemugs/root-cause-analysis";
 import { MAX_PAUSE_MS } from "./diagnosis-run.js";
 
 /**
@@ -9,11 +10,16 @@ import { MAX_PAUSE_MS } from "./diagnosis-run.js";
  * - `CODEMUGS_EVALUATION_PAUSE_SECONDS`: a whole number of seconds, at most 120, waited between cases.
  *   Default 10.
  * - `CODEMUGS_EVALUATION_INCIDENTS`: ids of faults, separated by commas. Default: all of them.
+ * - `CODEMUGS_EVALUATION_FILE_CHARACTERS`: a whole number, at least 1 and at most the most that an
+ *   investigation takes. If it is set, the files that a case shows are chosen from the shop's for the
+ *   evidence of the case, with at most this many characters (ADR 0052). Default: empty, and every file is shown.
  */
 
 export interface EvaluationSettings extends Settings {
   readonly pauseMs: number;
   readonly incidents: readonly string[];
+  /** `null` shows every file. */
+  readonly fileCharacters: number | null;
 }
 
 export type EvaluationSettingsResult =
@@ -45,5 +51,21 @@ export function readEvaluationSettings(
     .map((id) => id.trim())
     .filter((id) => id !== "");
 
-  return { ok: true, settings: { ...read.settings, pauseMs, incidents } };
+  const characters = env["CODEMUGS_EVALUATION_FILE_CHARACTERS"] ?? "";
+  let fileCharacters: number | null = null;
+  if (characters !== "") {
+    if (
+      !/^\d{1,9}$/.test(characters) ||
+      Number(characters) < 1 ||
+      Number(characters) > CHOOSE_LIMITS.maxCharacters
+    ) {
+      return {
+        ok: false,
+        error: `CODEMUGS_EVALUATION_FILE_CHARACTERS is not a whole number from 1 to ${String(CHOOSE_LIMITS.maxCharacters)}`,
+      };
+    }
+    fileCharacters = Number(characters);
+  }
+
+  return { ok: true, settings: { ...read.settings, pauseMs, incidents, fileCharacters } };
 }

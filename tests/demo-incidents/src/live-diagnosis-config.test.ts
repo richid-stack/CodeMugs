@@ -1,3 +1,4 @@
+import { CHOOSE_LIMITS } from "@codemugs/root-cause-analysis";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PAUSE_MS, readEvaluationSettings } from "./live-diagnosis-config.js";
 
@@ -32,6 +33,39 @@ describe("the settings of the diagnosis evaluation, from the environment", () =>
     expect(settings.pauseMs).toBe(DEFAULT_PAUSE_MS);
     expect(DEFAULT_PAUSE_MS).toBe(10_000);
     expect(settings.incidents).toEqual([]);
+    expect(settings.fileCharacters).toBeNull();
+  });
+
+  it("takes a number of characters for the files that are chosen, from one to what an investigation takes, and empty is every file", () => {
+    const most = CHOOSE_LIMITS.maxCharacters;
+    expect(
+      settingsOf({ ...GOOD, CODEMUGS_EVALUATION_FILE_CHARACTERS: "12000" }).fileCharacters,
+    ).toBe(12_000);
+    expect(settingsOf({ ...GOOD, CODEMUGS_EVALUATION_FILE_CHARACTERS: "1" }).fileCharacters).toBe(
+      1,
+    );
+    expect(
+      settingsOf({ ...GOOD, CODEMUGS_EVALUATION_FILE_CHARACTERS: String(most) }).fileCharacters,
+    ).toBe(most);
+    expect(
+      settingsOf({ ...GOOD, CODEMUGS_EVALUATION_FILE_CHARACTERS: "" }).fileCharacters,
+    ).toBeNull();
+    for (const bad of [
+      "0",
+      String(most + 1),
+      "-5",
+      "1.5",
+      "12k",
+      " 5",
+      "1e4",
+      "9999999999",
+      "00x",
+    ]) {
+      expect(errorOf({ ...GOOD, CODEMUGS_EVALUATION_FILE_CHARACTERS: bad }), bad).toBe(
+        `CODEMUGS_EVALUATION_FILE_CHARACTERS is not a whole number from 1 to ${String(most)}`,
+      );
+    }
+    expect(errorOf({ ...GOOD, CODEMUGS_EVALUATION_FILE_CHARACTERS: KEY })).not.toContain(KEY);
   });
 
   it("takes a pause in whole seconds, up to two minutes, and nothing else", () => {

@@ -20,19 +20,19 @@ Difficulty is the author's judgement: 1 is a bug that a reader finds from the sy
 
 ## What is in the package
 
-| Path                     | What it is                                                                                                  |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `incidents/*.json`       | One file for each incident, named for its id and checked by `src/schema.ts`                                 |
-| `src/edits.ts`           | Applies exact-text edits to a directory, undoes them, and hashes a tree                                     |
-| `src/materialise.ts`     | Makes a standalone copy of the shop, with or without a fault                                                |
-| `src/detectors.ts`       | Five pure functions from the shop's telemetry events to findings                                            |
-| `src/evaluate.ts`        | Runs a copy's tests and a day of traffic in processes of their own, and says what failed and what was found |
-| `traffic/run-tests.ts`   | Runs a copy's tests with Node's test runner and prints how each went                                        |
-| `traffic/run-traffic.ts` | Starts a copy and sends it a day's traffic over HTTP, the same for the same seed                            |
-| `src/incidents.test.ts`  | The proof for the shop on main and for each incident                                                        |
-| `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050)      |
-| `src/live-diagnosis*.ts` | Runs the evaluation against a real provider's API, by hand, with the demo shop's data only (ADR 0051)       |
-| `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                      |
+| Path                     | What it is                                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `incidents/*.json`       | One file for each incident, named for its id and checked by `src/schema.ts`                                                                                       |
+| `src/edits.ts`           | Applies exact-text edits to a directory, undoes them, and hashes a tree                                                                                           |
+| `src/materialise.ts`     | Makes a standalone copy of the shop, with or without a fault                                                                                                      |
+| `src/detectors.ts`       | Five pure functions from the shop's telemetry events to findings                                                                                                  |
+| `src/evaluate.ts`        | Runs a copy's tests and a day of traffic in processes of their own, and says what failed and what was found                                                       |
+| `traffic/run-tests.ts`   | Runs a copy's tests with Node's test runner and prints how each went                                                                                              |
+| `traffic/run-traffic.ts` | Starts a copy and sends it a day's traffic over HTTP, the same for the same seed                                                                                  |
+| `src/incidents.test.ts`  | The proof for the shop on main and for each incident                                                                                                              |
+| `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050); optionally with the files chosen for each case (ADR 0052) |
+| `src/live-diagnosis*.ts` | Runs the evaluation against a real provider's API, by hand, with the demo shop's data only (ADR 0051)                                                             |
+| `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                                                                            |
 
 ## Use
 
@@ -68,7 +68,7 @@ The tests use scripted models (right when shown and cautious when not, never abl
 
 ### Against a real provider
 
-The workflow **Diagnosis evaluation** (Actions, run by hand, from `main` only) asks one model about the five faults, twice each, and prints each case's outcome and then the report ([ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md)). It uses the keys of the `model-provider` environment, one step for each provider, as the provider check does. It sends the demo shop's own synthetic data and nothing else: there is no way to put anything of a customer's in front of a provider through it, and that is the only reason a free tier is declared to take source, telemetry and a customer's message. Settings, besides the provider check's: `pause_seconds` (default 10, at most 120, so that a limit on requests in a minute is not what is measured) and `incidents` (ids, default all five). The run's exit code is 0 if any case was answered, 1 if none was (that is not a measurement), 2 for a setting that is not valid, 3 if the run itself failed (the name of the error is printed, never its message). A provider's refusal (a limit, a wrong model name) is printed with its status and is a result.
+The workflow **Diagnosis evaluation** (Actions, run by hand, from `main` only) asks one model about the five faults, twice each, and prints each case's outcome and then the report ([ADR 0051](../../docs/architecture/decisions/0051-running-the-diagnosis-evaluation-on-a-real-provider.md)). It uses the keys of the `model-provider` environment, one step for each provider, as the provider check does. It sends the demo shop's own synthetic data and nothing else: there is no way to put anything of a customer's in front of a provider through it, and that is the only reason a free tier is declared to take source, telemetry and a customer's message. Settings, besides the provider check's: `pause_seconds` (default 10, at most 120, so that a limit on requests in a minute is not what is measured), `incidents` (ids, default all five) and `file_characters` (a whole number from 1 to 80,000; empty shows every file of the shop, as before, and a number makes each case show only the files that `chooseFiles` picks for its evidence, with at most that many characters and at most eight files, [ADR 0052](../../docs/architecture/decisions/0052-choosing-the-files-that-a-diagnosis-is-shown.md); a case in which nothing was chosen asks no model and is recorded as `not_asked`, and the report says in how many full cases the fault's file was among the files shown). The run's exit code is 0 if any case was answered, 1 if none was (that is not a measurement), 2 for a setting that is not valid, 3 if the run itself failed (the name of the error is printed, never its message). A provider's refusal (a limit, a wrong model name) is printed with its status and is a result.
 
 ```bash
 pnpm --filter "@codemugs/demo-incidents..." build   # the workflow does this; it runs node tests/demo-incidents/dist/live-diagnosis-main.js
@@ -86,7 +86,7 @@ By hand from `main`, 2026-12-01, free keys, the demo shop only ([ADR 0051](../..
 | Groq, `openai/gpt-oss-20b` (`reasoning_effort: low`)                            | none answered  | 1 of 2 answered             | 8 of 10       | The tier allows 8,000 tokens a minute and a case is about 8,100: **it cannot take one. Not a measurement** |
 | Groq, `llama-3.3-70b-versatile` and `meta-llama/llama-4-scout-17b-16e-instruct` | none           | none                        | 10 of 10 each | `404`, the account does not have them. Nothing measured                                                    |
 
-Inputs are 7,000 to 9,000 tokens a case by the providers' counts. A model that always said "not enough" would score 5 of 5 on the withheld cases, so those only mean something beside the shown ones.
+Inputs are 7,000 to 9,000 tokens a case by the providers' counts, with every file shown. **No run has used the choice of files yet**; on the shop it keeps the fault's file in 4 of 5 cases at 12,000 characters and 5 of 5 at 20,000 (ADR 0052, decision 9, by the function and not by a model). A model that always said "not enough" would score 5 of 5 on the withheld cases, so those only mean something beside the shown ones.
 
 ```bash
 pnpm --filter @codemugs/demo-incidents test        # about 30 seconds: the proofs run the shop many times

@@ -13,6 +13,10 @@ import type { Variant } from "./diagnosis-cases.js";
  *   say that: it made something up, and the check caught it. A miss for `full`.
  * - `blamed`: the model gave a diagnosis for `withheld`, where the cause was not shown, so it cannot be right.
  *   This includes one that the check then threw out: the platform was safe, and the model was not.
+ * - `not_asked`: nothing in the evidence pointed at any file, so **no model was asked** and the answer is
+ *   "insufficient evidence", given by the platform. Right for `withheld`, where there is no cause to show, and a
+ *   miss for `full`. It is kept apart from `abstained` so that a choice of files that finds nothing is
+ *   not counted as a model that knew better. It only happens where the files shown are chosen.
  * - `failed`: no answer, because the call failed. This is the harness's to set and not `scoreDiagnosis`'s.
  */
 export const OUTCOMES = [
@@ -20,6 +24,7 @@ export const OUTCOMES = [
   "located_not_first",
   "misplaced",
   "abstained",
+  "not_asked",
   "unsupported",
   "blamed",
   "failed",
@@ -30,6 +35,11 @@ export interface Score {
   readonly outcome: Outcome;
   /** `located` for `full` and `abstained` for `withheld`; nothing else is right. */
   readonly right: boolean;
+}
+
+/** What the platform's own answer scores, where no model was asked (see `not_asked`). */
+export function scoreNotAsked(variant: Variant): Score {
+  return { outcome: "not_asked", right: variant === "withheld" };
 }
 
 export function scoreDiagnosis(

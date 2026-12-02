@@ -158,7 +158,7 @@ describe("a run on the demo shop against a provider's API", () => {
 
   it("says for each case what came of it, and then reports, and never prints the key", () => {
     expect(lines[0]).toBe(
-      `diagnosis evaluation: groq, model a-model, ${String(incidents.length * 2)} cases from ${String(incidents.length)} faults, pause 0s`,
+      `diagnosis evaluation: groq, model a-model, ${String(incidents.length * 2)} cases from ${String(incidents.length)} faults, pause 0s, every file shown`,
     );
     expect(lines[1]).toMatch(
       new RegExp(
@@ -313,6 +313,48 @@ describe("which faults, and how fast", () => {
     await runLiveDiagnosis(run.options);
     expect(waits).toEqual([7_000]);
     expect(run.lines[0]).toContain("pause 7s");
+  });
+
+  it("shows every file unless it is told to choose, and says which", async () => {
+    const api = fakeApi(oracle(incidents));
+    const run = options({ fetch: api.fetch, incidents: [first.id] });
+    await runLiveDiagnosis(run.options);
+    expect(run.lines[0]).toContain("every file shown");
+    expect(run.lines.join("\n")).not.toContain("files:");
+    const pathsOf = (user: string): string[] =>
+      [...user.matchAll(/path: (\S+)\n/g)].map((match) => match[1] ?? "");
+    for (const one of api.sent) expect(pathsOf(one.user).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("chooses the files of each case when it is told to, sends fewer of them, and reports how it went", async () => {
+    const every = fakeApi(oracle(incidents));
+    await runLiveDiagnosis(options({ fetch: every.fetch, incidents: [first.id] }).options);
+
+    const api = fakeApi(oracle(incidents));
+    const run = options({ fetch: api.fetch, incidents: [first.id], fileCharacters: 12_000 });
+    const result = await runLiveDiagnosis(run.options);
+    expect(run.lines[0]).toContain("files chosen, at most 12000 characters");
+    expect(api.sent).toHaveLength(2);
+    for (const [index, one] of api.sent.entries()) {
+      expect(one.user.length).toBeLessThan((every.sent[index]?.user.length ?? 0) * 0.7);
+    }
+    expect(run.lines.join("\n")).toMatch(
+      /files: \d+ of \d+ shown, \d+ of \d+ characters; the fault's file was among them in [01] of 1 full cases; \d+ cases not asked/,
+    );
+    expect(result.answered).toBe(true);
+    // Still nothing but the demo shop: the paths sent are the shop's own.
+    for (const one of api.sent) {
+      for (const path of [...one.user.matchAll(/path: (\S+)\n/g)].map((match) => match[1] ?? "")) {
+        expect(path).toMatch(/^src\/[a-z]+\.ts$/);
+      }
+    }
+  });
+
+  it("refuses a number of characters that a choice does not take, before it asks anything", async () => {
+    const api = fakeApi(oracle(incidents));
+    const run = options({ fetch: api.fetch, fileCharacters: 0 });
+    await expect(runLiveDiagnosis(run.options)).rejects.toMatchObject({ code: "invalid_budget" });
+    expect(api.sent).toHaveLength(0);
   });
 
   it("asks the provider at the address that it is given", async () => {

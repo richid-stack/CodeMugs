@@ -44,7 +44,7 @@ export const RESERVED_SOURCES: ReadonlySet<string> = new Set(["finding", "report
 
 const SEGMENT = /^[A-Za-z0-9._@+~-]+$/;
 
-function validPath(path: string): boolean {
+export function validPath(path: string): boolean {
   // An empty path is refused by the check of its (empty) segment, which needs at least one character.
   if (path.length > INVESTIGATION_LIMITS.maxPathCharacters) return false;
   if (RESERVED_SOURCES.has(path)) return false;

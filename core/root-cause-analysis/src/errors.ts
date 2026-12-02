@@ -13,7 +13,8 @@ export type InvestigationErrorCode =
   | "invalid_finding"
   | "finding_too_large"
   | "invalid_report"
-  | "report_too_large";
+  | "report_too_large"
+  | "invalid_budget";
 
 const MESSAGES: Readonly<Record<InvestigationErrorCode, string>> = {
   no_files: "An investigation needs at least one source file",
@@ -26,6 +27,7 @@ const MESSAGES: Readonly<Record<InvestigationErrorCode, string>> = {
   finding_too_large: "The finding is larger than an investigation takes",
   invalid_report: "The customer's message is not valid",
   report_too_large: "The customer's message is larger than an investigation takes",
+  invalid_budget: "The budget for choosing files is not valid",
 };
 
 export class InvestigationError extends Error {
