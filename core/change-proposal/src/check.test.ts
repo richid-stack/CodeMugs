@@ -87,7 +87,9 @@ describe("checkProposal", () => {
     const block = (n: number, size: number) => `<${n}>`.padEnd(size, "x");
     const big = (sizes: number[]): ProposalInput => ({
       ...INPUT,
-      files: [{ path: "src/orders.ts", content: sizes.map((size, n) => block(n, size)).join("\n") }],
+      files: [
+        { path: "src/orders.ts", content: sizes.map((size, n) => block(n, size)).join("\n") },
+      ],
     });
     const replacing = (n: number, size: number, replaceSize: number) =>
       edit(block(n, size), "r".repeat(replaceSize));
@@ -218,9 +220,9 @@ describe("checkProposal", () => {
       expect(outcome(answer(edit("this.#byKey.get( request.idempotencyKey )", "x"))).reason).toBe(
         "not_found",
       );
-      expect(
-        outcome(answer(edit("THIS.#BYKEY.GET(REQUEST.IDEMPOTENCYKEY)", "x"))).reason,
-      ).toBe("not_found");
+      expect(outcome(answer(edit("THIS.#BYKEY.GET(REQUEST.IDEMPOTENCYKEY)", "x"))).reason).toBe(
+        "not_found",
+      );
       // The line is indented by four spaces: fewer are in it, and more are not.
       expect(outcome(answer(edit("    const earlier", "x"))).reason).toBeNull();
       expect(outcome(answer(edit("   const earlier", "x"))).reason).toBeNull();
