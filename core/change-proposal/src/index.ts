@@ -1,0 +1,11 @@
+export { proposeChange, INSTRUCTIONS, MAX_OUTPUT_TOKENS } from "./propose.js";
+export type { Proposal } from "./propose.js";
+export { checkProposal } from "./check.js";
+export type { ChangedFile, CheckedProposal, ProposedEdit, Refusal } from "./check.js";
+export { proposalSchema } from "./answer.js";
+export type { ProposalAnswer } from "./answer.js";
+export { PROPOSAL_LIMITS, prepareProposalInput } from "./input.js";
+export type { PreparedProposalInput, ProposalDiagnosis, ProposalInput } from "./input.js";
+export { isProtectedPath } from "./protected.js";
+export { ProposalError } from "./errors.js";
+export type { ProposalErrorCode } from "./errors.js";
