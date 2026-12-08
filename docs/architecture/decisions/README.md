@@ -54,5 +54,6 @@
 | [0050](0050-measuring-a-diagnosis-shown-and-withheld.md)            | Measuring a diagnosis: with the file shown and with it withheld                     | Accepted for the part built  |
 | [0051](0051-running-the-diagnosis-evaluation-on-a-real-provider.md) | Running the diagnosis evaluation on a real provider, with the demo shop's data only | Accepted for the part built  |
 | [0052](0052-choosing-the-files-that-a-diagnosis-is-shown.md)        | Choosing the files that a diagnosis is shown                                        | Accepted for the part built  |
+| [0053](0053-checking-a-change-before-it-is-applied.md)              | Checking a change that a model proposes, before anything applies it                 | Accepted for the part built  |
 
 See [0001](0001-record-architecture-decisions.md) for the format and when to write one.
