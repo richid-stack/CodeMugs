@@ -11,6 +11,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@codemugs/change-proposal": "workspace:*",
     "@codemugs/model-gateway": "workspace:*",
     "@codemugs/model-provider-check": "workspace:*",
     "@codemugs/root-cause-analysis": "workspace:*",

@@ -396,6 +396,9 @@ importers:
 
   tests/demo-incidents:
     dependencies:
+      '@codemugs/change-proposal':
+        specifier: workspace:*
+        version: link:../../core/change-proposal
       '@codemugs/model-gateway':
         specifier: workspace:*
         version: link:../../packages/model-gateway
