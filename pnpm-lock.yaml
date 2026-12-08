@@ -184,6 +184,18 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  core/change-proposal:
+    dependencies:
+      '@codemugs/model-gateway':
+        specifier: workspace:*
+        version: link:../../packages/model-gateway
+      '@codemugs/root-cause-analysis':
+        specifier: workspace:*
+        version: link:../root-cause-analysis
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   core/repository-analysis:
     dependencies:
       '@codemugs/jobs':
