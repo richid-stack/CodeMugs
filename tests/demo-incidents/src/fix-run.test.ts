@@ -571,6 +571,36 @@ describe("what a case may not be", () => {
   });
 });
 
+describe("a diagnosis with nothing in it to act on", () => {
+  it("is a case that has no diagnosis to act on, and no change is asked for", async () => {
+    const blank: ReturnType<typeof oracle> = (request) => {
+      const answer = oracle(incidents)(request);
+      return answer.verdict === "diagnosed"
+        ? {
+            ...answer,
+            hypotheses: answer.hypotheses.map((one) => ({ ...one, explanation: "   " })),
+          }
+        : answer;
+    };
+    const shop = stub();
+    const report = await runFixEvaluation({
+      gateway: gatewayOf(scriptedPipeline(blank, referenceFix(incidents))),
+      context: context(),
+      cases: [firstFull()],
+      incidents,
+      runner: shop.runner,
+    });
+    expect(report.results[0]).toMatchObject({
+      diagnosis: "located",
+      outcome: "no_diagnosis",
+      reason: "invalid_diagnosis",
+      edits: 0,
+    });
+    expect(report.results[0]?.topFile).toMatch(/^src\//);
+    expect(shop.calls).toEqual([]);
+  });
+});
+
 describe("what the change was asked for under", () => {
   it("is the class of what the diagnosis may repeat: the customer's message when there was one, and the code when there was not", async () => {
     const classes: string[] = [];
@@ -705,7 +735,7 @@ describe("task ids", () => {
     expect(first.tasks[0]?.slice(3, 11)).not.toBe(second.tasks[0]?.slice(3, 11));
   });
 
-  it.each(["", "abc", "0123ABCD", "0123abcg", "0123abcde", "0123abc "])(
+  it.each(["", "abc", "0123ABCD", "0123abcg", "0123abcde", "g0123abcd", "0123abc "])(
     "refuse the run id %j",
     async (runId) => {
       await expect(

@@ -206,6 +206,30 @@ describe("verifying a change with a runner that is a stand-in", () => {
     expect(seeds).toEqual([1, 7]);
   });
 
+  it("writes a file in a directory of the shop that the copy does not have yet", async () => {
+    let content = "";
+    const runner: ShopRunner = async (given) => {
+      content = await readFile(join(given, "src/deeper/still.ts"), "utf8");
+      return evaluation([], []);
+    };
+    await verifyChange(incident(), [{ path: "src/deeper/still.ts", content: "export {};\n" }], {
+      before,
+      runner,
+    });
+    expect(content).toBe("export {};\n");
+  });
+
+  it("makes the baseline with the seed it was given, and 1 when none was", async () => {
+    const seeds: number[] = [];
+    const runner: ShopRunner = (_directory, seed) => {
+      seeds.push(seed);
+      return Promise.resolve(evaluation([], []));
+    };
+    await baselineOf(incident(), runner);
+    await baselineOf(incident(), runner, 9);
+    expect(seeds).toEqual([1, 9]);
+  });
+
   it("makes a directory of its own for each change", async () => {
     const directories: string[] = [];
     const runner: ShopRunner = (given) => {
