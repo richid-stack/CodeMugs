@@ -294,6 +294,38 @@ describe("taking each case from the finding to the shop's verdict, on the real s
   });
 });
 
+describe("what a case cost", () => {
+  it("is what the diagnosis cost and what the change cost, added up", async () => {
+    const base = knowing();
+    const replies: { inputTokens: number; outputTokens: number }[] = [];
+    const provider: ModelProvider = {
+      ...base,
+      async complete(request) {
+        const reply = await base.complete(request);
+        replies.push(reply);
+        return reply;
+      },
+    };
+    const report = await runFixEvaluation({
+      gateway: gatewayOf(provider),
+      context: context(),
+      cases: [firstFull()],
+      incidents,
+      runner: stub().runner,
+    });
+    expect(replies).toHaveLength(2);
+    const inputTokens = replies.reduce((sum, reply) => sum + reply.inputTokens, 0);
+    const outputTokens = replies.reduce((sum, reply) => sum + reply.outputTokens, 0);
+    // The scripted model's price is 1 micro-dollar a token in and 5 out.
+    expect(report.results[0]).toMatchObject({
+      outcome: "fixed",
+      inputTokens,
+      outputTokens,
+      costMicros: inputTokens + 5 * outputTokens,
+    });
+  });
+});
+
 describe("a change that the shop could not run", () => {
   it("is unrunnable, and is not a failed call or a refusal", async () => {
     const shop = stub(new HarnessError("run-tests.ts", null, "timed out"));

@@ -29,13 +29,13 @@ The demo shop is the one application where that can be done today, because each 
 
 ## What the tests show, and what they do not
 
-With scripted models over the real shop (83 tests, about 90 seconds; judging one copy takes under a second):
+With scripted models over the real shop (84 tests, about 90 seconds; judging one copy takes under a second):
 
 - The reference fix of each of the five incidents is judged `fixed`. The faulty copy of each fails the tests that witness it and shows its detector. A change that changes nothing is `left_broken`, with exactly the tests that failed still failing. A fix with an extra edit that breaks something (a tax rate) is `broke_other`, though the fault is gone. A file that is not code is `unrunnable`.
 - A model that knows the fix gets 5 of 5 `fixed` where the fault is shown, and where it is withheld says the evidence is insufficient and no change is asked for.
 - A model that is sure of the wrong file, and knows the fix, has all 10 of its changes refused by the check of the proposal (`out_of_scope` where the file is shown, `unknown_file` where it was withheld). A model that is sure of the wrong file and proposes a harmless change in it has all 10 pass the check and **all 10 judged `left_broken` by the shop**. That second one is the case the experiment is for.
 
-These show that the harness tells those cases apart. **They say nothing about any real model**: no real model has been asked for a change. The five incidents are ten cases that the shop's author wrote.
+A planted-fault check on the new code (44 small changes to the verdict, the run, the task names, the pause, the cost and the summary) found every one caught; two were missed at first, because nothing checked that a successful change's cost is added to the diagnosis's, and a test was added for it. These show that the harness tells those cases apart. **They say nothing about any real model**: no real model has been asked for a change. The five incidents are ten cases that the shop's author wrote.
 
 A change judged `fixed` passes this shop's own tests and one day of its traffic. That is not shown to be a right change in any other sense: a test that does not test it, or traffic that does not reach it, passes it too. The tests that witness each incident were shown to fail with the fault and pass without ([ADR 0023](0023-the-incident-catalogue.md)).
 
