@@ -93,7 +93,7 @@ By hand from `main`, 2026-12-01 and 2026-12-03, free keys, the demo shop only ([
 Inputs are 7,000 to 9,000 tokens a case by the providers' counts with every file shown, and 3,344 to 4,609 with the files chosen. On the shop the choice keeps the fault's file in 4 of 5 cases at 12,000 characters and 5 of 5 at 20,000 (ADR 0052, decisions 9 and 10). A model that always said "not enough" would score 5 of 5 on the withheld cases, so those only mean something beside the shown ones.
 
 ```bash
-pnpm --filter @codemugs/demo-incidents test        # about 30 seconds: the proofs run the shop many times
+pnpm --filter @codemugs/demo-incidents test        # about two minutes: the proofs and the trials of changes run the shop many times
 pnpm --filter @codemugs/demo-incidents typecheck
 ```
 
