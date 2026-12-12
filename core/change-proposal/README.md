@@ -1,6 +1,6 @@
 # change-proposal
 
-**Status:** In progress · Phase 4 Intelligence, step 9c first part ([ADR 0053](../../docs/architecture/decisions/0053-checking-a-change-before-it-is-applied.md)). The proposal core is written and tested with a scripted provider. **It has not been run against a real model, nothing calls it, and nothing applies or verifies a change yet.** A change that passes the check is well formed and inside its scope; it is not known to fix anything.
+**Status:** In progress · Phase 4 Intelligence, step 9c first part ([ADR 0053](../../docs/architecture/decisions/0053-checking-a-change-before-it-is-applied.md)). The proposal core is written and tested with a scripted provider. **It has not been run against a real model and nothing calls it.** It applies nothing: a change is tried on a copy of the demo shop by the harness in [`tests/demo-incidents`](../../tests/demo-incidents/README.md) ([ADR 0054](../../docs/architecture/decisions/0054-verifying-a-proposed-change-by-experiment.md)), with scripted models only. A change that passes the check is well formed and inside its scope; it is not known to fix anything.
 
 Turns a diagnosis into a small proposed change, as exact edits, and refuses anything that is out of bounds before a later step applies it. The model proposes; the platform checks.
 

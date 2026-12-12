@@ -1,6 +1,11 @@
+import {
+  INSTRUCTIONS as PROPOSAL_INSTRUCTIONS,
+  type ProposalAnswer,
+} from "@codemugs/change-proposal";
 import type { Answer } from "@codemugs/root-cause-analysis";
 import type { ModelProvider, ProviderRequest } from "@codemugs/model-gateway";
 import type { DiagnosisCase } from "./diagnosis-cases.js";
+import { invertEdits } from "./edits.js";
 import type { Incident } from "./schema.js";
 
 /**
@@ -27,7 +32,8 @@ function collapse(text: string): string {
 
 export type Behaviour = (request: ProviderRequest) => Answer;
 
-export function scriptedProvider(behave: Behaviour): ModelProvider {
+/** What an answer is, whichever question it is to: a diagnosis or a change. */
+export function scriptedProvider(behave: (request: ProviderRequest) => unknown): ModelProvider {
   return {
     name: "scripted",
     model: "scripted-model",
@@ -142,3 +148,82 @@ export function inventsQuotes(incidents: readonly Incident[]): Behaviour {
     };
   };
 }
+
+export type ProposalBehaviour = (request: ProviderRequest) => ProposalAnswer;
+
+/**
+ * A model that is asked both questions: the first answers the diagnosis and the second the request for a
+ * change, told apart by the instructions that each one is sent.
+ */
+export function scriptedPipeline(diagnose: Behaviour, propose: ProposalBehaviour): ModelProvider {
+  return scriptedProvider((request) =>
+    request.system.includes(PROPOSAL_INSTRUCTIONS) ? propose(request) : diagnose(request),
+  );
+}
+
+const CANNOT_PROPOSE: ProposalAnswer = {
+  verdict: "cannot_propose",
+  summary: "",
+  edits: [],
+  reason: "Not confident of a change.",
+};
+
+/** The path of the file that the diagnosis in a prompt names. */
+function diagnosedFileIn(user: string): string {
+  return /label="diagnosis" class="[a-z_]+">>>\nfile: (\S+)\n/.exec(user)?.[1] ?? "";
+}
+
+/** The text of a file in a prompt. */
+function contentOf(user: string, path: string): string {
+  const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return (
+    new RegExp(`class="source_code">>>\\npath: ${escaped}\\n\\n([\\s\\S]*?)\\n<<<END`).exec(
+      user,
+    )?.[1] ?? ""
+  );
+}
+
+/** A model that is never able to propose a change. */
+export const decliner: ProposalBehaviour = () => CANNOT_PROPOSE;
+
+/**
+ * A model that knows the fix and gives it, whatever the diagnosis says: the edits that undo what the fault
+ * put into its file. Whether the platform lets them through is for the platform.
+ */
+export function referenceFix(incidents: readonly Incident[]): ProposalBehaviour {
+  return (request) => {
+    const incident = incidents.find(
+      (candidate) => candidate.symptoms.detector === detectorIn(request.user),
+    );
+    if (incident === undefined) return CANNOT_PROPOSE;
+    return {
+      verdict: "proposed",
+      summary: "Puts back what the fault changed.",
+      edits: invertEdits(incident.edits).map((edit) => ({
+        file: edit.file,
+        find: edit.find.join("\n"),
+        replace: edit.replace.join("\n"),
+      })),
+      reason: "",
+    };
+  };
+}
+
+/**
+ * A model that gives a change that does nothing: a comment after the opening of a declaration in the
+ * diagnosed file. It is a change that is well formed and in scope, and no more than that.
+ */
+export const commentOnly: ProposalBehaviour = (request) => {
+  const file = diagnosedFileIn(request.user);
+  const content = contentOf(request.user, file);
+  const line = content
+    .split("\n")
+    .find((text) => /^export .*[{[]$/.test(text) && content.split(text).length === 2);
+  if (line === undefined) return CANNOT_PROPOSE;
+  return {
+    verdict: "proposed",
+    summary: "Adds a note.",
+    edits: [{ file, find: line, replace: `${line} // reviewed` }],
+    reason: "",
+  };
+};
