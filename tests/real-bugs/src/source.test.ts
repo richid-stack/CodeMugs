@@ -451,6 +451,14 @@ describe("the size of an answer is limited as it is read", () => {
     expect(seen.cancelled).toBe(false);
   });
 
+  it("reads an answer that has no body at all, as a document that is not JSON", async () => {
+    const net: Net = {
+      fetch: () => Promise.resolve(new Response(null, { status: 204 })),
+      sleep: () => Promise.resolve(),
+    };
+    expect((await failureOf(getJson(net, "https://example.test/x"))).code).toBe("bad_json");
+  });
+
   it("puts together a character that arrives in two pieces", async () => {
     const bytes = new TextEncoder().encode('{"name":"café"}');
     const cut = bytes.indexOf(0xc3) + 1; // between the two bytes of é

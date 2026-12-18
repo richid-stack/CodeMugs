@@ -61,6 +61,22 @@ describe("the licence of each repository", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("does not hide a mistake that is not the source's, when it asks whether the repository is there", async () => {
+    const net: Net = {
+      fetch: (input) =>
+        (typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url
+        ).endsWith("/license")
+          ? Promise.resolve(new Response("not found", { status: 404 }))
+          : Promise.reject(new Error("down")),
+      sleep: () => Promise.reject(new Error("the clock broke")),
+    };
+    await expect(fetchRepoLicences(net, ["a/one"])).rejects.toThrow("the clock broke");
+  });
+
   it("asks nothing more about a repository when the answer is not a 404", async () => {
     const { net, calls } = fakeNet([], () => new Response("no", { status: 403 }));
     await fetchRepoLicences(net, ["a/one"]);

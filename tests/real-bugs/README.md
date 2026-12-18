@@ -8,9 +8,9 @@ Reads the shape of a public dataset of real software bugs (SWE-bench Multilingua
 
 ## What it prints
 
-- how many rows were read and how many could be used (a row that does not fit is counted, with the names of the fields that were wrong);
+- how many rows were read and how many could be used (a row that does not fit, or in which a measured field was cut short by the source, is counted, with the names of the fields that were wrong);
 - usable rows by the language of the fix;
-- for the rows whose fix is in JavaScript or TypeScript: the repositories, each with the licence that GitHub reports for it; how many files and lines a fix changes; how many fixes are in one file and how many are within what a proposal may be today ([ADR 0053](../../docs/architecture/decisions/0053-checking-a-change-before-it-is-applied.md); a rough measure); how many tests each fix mends; the dates; and the licence that the dataset says it has.
+- for the rows whose fix is in JavaScript or TypeScript: the repositories, each with the licence that GitHub reports for it (`none` only for a repository that can be read; `unknown` when it cannot); how many files and lines a fix changes; how many fixes are in one file and how many are within what a proposal may be today ([ADR 0053](../../docs/architecture/decisions/0053-checking-a-change-before-it-is-applied.md); a rough measure); how many tests each fix mends; the dates; and the licence that the dataset says it has.
 
 Only numbers, names of the form `owner/name`, SPDX licence ids and names of languages from a fixed list are printed. Everything else in a row is untrusted text and is never repeated.
 
