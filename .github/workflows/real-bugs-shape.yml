@@ -1,0 +1,47 @@
+name: Real bugs shape
+
+# Reads a public dataset of real software bugs (SWE-bench Multilingual, from Hugging Face) at run
+# time and says what is in it: how many rows, in which repositories, how large the fixes are, how
+# many tests each one has, and which licence each project and the dataset say they have. It prints
+# counts and the names of repositories, and nothing that a row says (ADR 0055).
+#
+# It stores nothing. The data is fetched, counted and let go: no file of it is committed, uploaded
+# as an artifact or kept in a cache, and nothing in it is run, built or sent to a model. Every row
+# is untrusted data written by strangers (invariant 2); only strings that match the shape of an
+# `owner/name` are ever printed.
+#
+# It has no secret and needs none. The token of the run is read-only and goes to api.github.com
+# alone, to read the licence that GitHub reports for each repository. It runs only by hand and
+# never on a schedule or on a pull request.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-bugs-shape
+  cancel-in-progress: false
+
+jobs:
+  shape:
+    name: Read the shape of the dataset
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@codemugs/real-bugs..." build
+      # The token is in the environment of this step and of no other: install and build, which run
+      # code from dependencies, never see it.
+      - name: Read the dataset
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tests/real-bugs/dist/main.js
