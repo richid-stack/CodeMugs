@@ -1,0 +1,20 @@
+{
+  "name": "@codemugs/real-bugs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reads the shape of a public dataset of real bugs, fetched at run time and never stored in this repository. It counts and measures; it never runs or prints what is in it.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@codemugs/change-proposal": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@codemugs/configuration": "workspace:*"
+  }
+}
