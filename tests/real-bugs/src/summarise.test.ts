@@ -290,7 +290,7 @@ describe("summarising the bugs", () => {
   });
 
   it("counts the rows with a field that the source cut short", () => {
-    const parsed = parseBug(rowOf(), ["patch"]);
+    const parsed = parseBug(rowOf(), ["problem_statement"]);
     if (!parsed.ok) throw new Error("not usable");
     expect(summarise([parsed.bug, ...bugs]).truncated).toBe(1);
   });

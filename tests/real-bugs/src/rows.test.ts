@@ -115,10 +115,39 @@ describe("reading a row", () => {
   });
 
   it("keeps the names of the fields that were cut short, in order, and only names that look like fields", () => {
-    expect(bugOf(rowOf(), ["test_patch", "patch", "bad name!", "::error::"]).truncated).toEqual([
-      "patch",
-      "test_patch",
-    ]);
+    expect(
+      bugOf(rowOf(), ["test_patch", "problem_statement", "bad name!", "::error::"]).truncated,
+    ).toEqual(["problem_statement", "test_patch"]);
+  });
+
+  it.each([
+    [["patch"], ["patch"]],
+    [["PASS_TO_PASS", "problem_statement"], ["PASS_TO_PASS"]],
+    [
+      ["patch", "FAIL_TO_PASS"],
+      ["FAIL_TO_PASS", "patch"],
+    ],
+    [
+      ["instance_id", "created_at", "base_commit"],
+      ["base_commit", "created_at", "instance_id"],
+    ],
+  ])(
+    "refuses a row when the source cut short a field that is measured (%j), and names the field",
+    (cut, named) => {
+      const parsed = parseBug(rowOf(), cut);
+      expect(parsed).toEqual({ ok: false, fields: named });
+    },
+  );
+
+  it("names a field that was cut short together with the fields that were wrong", () => {
+    expect(parseBug(rowOf({ repo: "not a repo" }), ["patch"])).toEqual({
+      ok: false,
+      fields: ["patch", "repo"],
+    });
+  });
+
+  it("does not refuse a row for names that are not fields of the schema", () => {
+    expect(parseBug(rowOf(), ["constructor", "toString", "::error::"]).ok).toBe(true);
   });
 });
 

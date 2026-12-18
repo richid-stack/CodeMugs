@@ -57,8 +57,40 @@ function discard(response: Response): void {
 }
 
 /**
+ * Reads a body as it arrives and stops, letting the rest go, as soon as it is more than the limit,
+ * whatever the headers said. Only an answer with no stream to read (a stand-in) is read whole.
+ */
+async function readLimited(response: Response): Promise<string> {
+  if (response.body === null) {
+    const text = await response.text();
+    if (text.length > SOURCE_LIMITS.maxBytes) throw new SourceError("too_large");
+    return text;
+  }
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > SOURCE_LIMITS.maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new SourceError("too_large");
+    }
+    chunks.push(value);
+  }
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(whole);
+}
+
+/**
  * Reads one JSON document. A failure of the network, a 429 and a 5xx are tried again a few times; any other
- * answer that is not 200 is final. The size is limited before and after it is read.
+ * answer that is not 200 is final. The size is limited by the header and again as the body is read.
  */
 export async function getJson(
   net: Net,
@@ -94,12 +126,12 @@ export async function getJson(
     }
     let text: string;
     try {
-      text = await response.text();
-    } catch {
+      text = await readLimited(response);
+    } catch (error) {
+      if (error instanceof SourceError) throw error;
       last = new SourceError("network");
       continue;
     }
-    if (text.length > SOURCE_LIMITS.maxBytes) throw new SourceError("too_large");
     try {
       return JSON.parse(text) as unknown;
     } catch {
