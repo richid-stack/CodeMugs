@@ -171,6 +171,7 @@ export async function fetchRows(
       rows.push({ row: item.row, truncated: item.truncated_cells ?? [] });
     }
   }
+  if (rows.length < total) throw new SourceError("short_page");
   return { rows: rows.slice(0, total), total };
 }
 

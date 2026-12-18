@@ -93,6 +93,9 @@ describe("the report of a run", () => {
 describe("a command for the workflow", () => {
   it.each([
     ["a percent sign", "50%", "50%25"],
+    ["two percent signs", "5% of 10%", "5%25 of 10%25"],
+    ["two carriage returns", "a\rb\rc", "a%0Db%0Dc"],
+    ["two line breaks", "a\nb\nc", "a%0Ab%0Ac"],
     ["a line break", "a\nb", "a%0Ab"],
     ["a carriage return", "a\r\nb", "a%0D%0Ab"],
     ["what already looks like an escape", "%0A", "%250A"],
@@ -106,5 +109,40 @@ describe("a command for the workflow", () => {
     expect(line).toBe("::notice title=Real bugs::first%0Asecond%0A::error::injected");
     expect(line.split("\n")).toHaveLength(1);
     expect(failure("Real bugs", "a\nb")).toBe("::error title=Real bugs::a%0Ab");
+  });
+});
+
+describe("the figures that the report gives", () => {
+  const many = [
+    bugOf({ repo: "o/a", patch: diffOf([{ path: "a.ts" }]), FAIL_TO_PASS: ["1"] }),
+    bugOf({ repo: "o/a", patch: diffOf([{ path: "a.ts" }]), FAIL_TO_PASS: ["1", "2"] }),
+    bugOf({ repo: "o/a", patch: diffOf([{ path: "a.ts" }]), FAIL_TO_PASS: ["1", "2", "3", "4"] }),
+    bugOf({
+      repo: "o/a",
+      patch: diffOf([{ path: "a.ts" }]),
+      FAIL_TO_PASS: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+    }),
+    bugOf({ repo: "o/a", patch: diffOf([{ path: "a.ts" }]), version: "1", FAIL_TO_PASS: ["1"] }),
+    bugOf({ repo: "o/a", patch: diffOf([{ path: "a.ts" }]), version: "2", FAIL_TO_PASS: ["1"] }),
+    bugOf({ repo: "o/a", patch: diffOf([{ path: "a.ts" }]), version: "2", FAIL_TO_PASS: ["1"] }),
+  ];
+
+  it("gives the 90th percentile of a spread as it is, and not the median", () => {
+    const text = formatSummary(summarise(many), "mit", {});
+    expect(text).toContain("tests that the fix mends: min 1, median 1, 90th percentile 10, max 10");
+  });
+
+  it("counts the versions and not the rows", () => {
+    const text = formatSummary(summarise(many), "mit", {});
+    expect(text).toContain("created 2024-05-06 to 2024-05-06; 3 distinct versions");
+  });
+
+  it("lists the fields that made rows unusable in alphabetical order", () => {
+    const text = formatSummary(
+      summarise(many, [["repo"], ["patch"], ["base_commit", "repo"]]),
+      "mit",
+      {},
+    );
+    expect(text).toContain("fields that made rows unusable: base_commit 1, patch 1, repo 2");
   });
 });

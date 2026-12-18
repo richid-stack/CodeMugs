@@ -121,3 +121,21 @@ describe("reading a row", () => {
     ]);
   });
 });
+
+describe("the limits of a row", () => {
+  it("takes a list of tests of the most that it will, and a version and a patch of the longest", () => {
+    expect(
+      bugOf(rowOf({ FAIL_TO_PASS: Array.from({ length: 100_000 }, () => "t") })).failToPass,
+    ).toBe(100_000);
+    expect(bugOf(rowOf({ version: "v".repeat(64) })).version).toBe("v".repeat(64));
+    expect(bugOf(rowOf({ patch: "p".repeat(5_000_000) })).patch).toHaveLength(5_000_000);
+  });
+
+  it("refuses a row that is over a limit, one field at a time", () => {
+    expect(fieldsOf(rowOf({ FAIL_TO_PASS: Array.from({ length: 100_001 }, () => "t") }))).toEqual([
+      "FAIL_TO_PASS",
+    ]);
+    expect(fieldsOf(rowOf({ version: "v".repeat(65) }))).toEqual(["version"]);
+    expect(fieldsOf(rowOf({ patch: "p".repeat(5_000_001) }))).toEqual(["patch"]);
+  });
+});

@@ -29,6 +29,7 @@ describe("a run", () => {
     expect(printed).toHaveLength(2);
     expect(printed[0]).toContain("read 3 rows: 3 usable, 0 not");
     expect(printed[0]).toContain("  o/a: 2 rows, licence MIT");
+    expect(printed[0]).toContain("(the dataset says: licence mit)");
     expect(printed[1]?.startsWith("::notice title=Real bugs::")).toBe(true);
     expect(printed[1]?.includes("\n")).toBe(false);
     expect(printed[1]).toContain("read 3 rows: 3 usable, 0 not");
@@ -145,5 +146,37 @@ describe("a run", () => {
       appendSummary: () => Promise.reject(new Error("the disk is full")),
     });
     await expect(run(environment)).rejects.toThrow("the disk is full");
+  });
+});
+
+describe("what a run asks for and reports", () => {
+  it("reads SWE-bench Multilingual, its rows and its card, and nothing else", async () => {
+    const { net, calls } = fakeNet(rows);
+    await run(environmentOf(net).environment);
+    const hub = calls.filter((call) => !call.url.startsWith("https://api.github.com/"));
+    expect(hub.map((call) => call.url)).toEqual([
+      "https://datasets-server.huggingface.co/splits?dataset=SWE-bench%2FSWE-bench_Multilingual",
+      "https://datasets-server.huggingface.co/rows?dataset=SWE-bench%2FSWE-bench_Multilingual&config=default&split=test&offset=0&length=100",
+      "https://huggingface.co/api/datasets/SWE-bench/SWE-bench_Multilingual",
+    ]);
+  });
+
+  it("says how many rows have a field that the source cut short", async () => {
+    const { net } = fakeNet(rows, (url) =>
+      url.includes("/rows?")
+        ? json({
+            rows: rows.map((row, index) => ({
+              row,
+              truncated_cells: index === 0 ? ["patch"] : [],
+            })),
+            num_rows_total: rows.length,
+          })
+        : undefined,
+    );
+    const { environment, printed } = environmentOf(net);
+    await run(environment);
+    expect(printed[0]).toContain(
+      "read 3 rows: 3 usable, 0 not, 1 with a field that the source cut short",
+    );
   });
 });

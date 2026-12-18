@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fetchRepoLicences, MAX_REPOSITORIES } from "./licences.js";
 import { fakeNet, json } from "./test-fixtures.js";
+import type { Net } from "./source.js";
 
 describe("the licence of each repository", () => {
   it("is what GitHub reports, asked of GitHub's API and of nothing else", async () => {
@@ -84,5 +85,24 @@ describe("the licence of each repository", () => {
     const { net, calls } = fakeNet([]);
     expect(await fetchRepoLicences(net, [])).toEqual({});
     expect(calls).toEqual([]);
+  });
+});
+
+describe("the limits and mistakes of asking about licences", () => {
+  it("asks about a hundred repositories and no more", async () => {
+    expect(MAX_REPOSITORIES).toBe(100);
+    const { net, calls } = fakeNet([]);
+    const many = Array.from({ length: 101 }, (_, index) => `o/r${index}`);
+    await expect(fetchRepoLicences(net, many)).rejects.toThrow(RangeError);
+    expect(calls).toEqual([]);
+    expect(Object.keys(await fetchRepoLicences(net, many.slice(0, 100)))).toHaveLength(100);
+  });
+
+  it("does not hide a mistake that is not the source's", async () => {
+    const net: Net = {
+      fetch: () => Promise.reject(new Error("down")),
+      sleep: () => Promise.reject(new Error("the clock broke")),
+    };
+    await expect(fetchRepoLicences(net, ["a/one"])).rejects.toThrow("the clock broke");
   });
 });

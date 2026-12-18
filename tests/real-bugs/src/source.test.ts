@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   fetchDatasetLicence,
   fetchRows,
@@ -287,5 +287,95 @@ describe("the licence that the dataset says it has", () => {
   it("is unknown when the card cannot be read, and that is not a failure of the run", async () => {
     const { net } = fakeNet([], () => new Response("down", { status: 503 }));
     expect(await fetchDatasetLicence(net)).toBe("unknown");
+  });
+});
+
+describe("reading with the limits that are promised", () => {
+  const pagesOf = (rows: readonly Record<string, unknown>[], size: number) => (url: string) => {
+    if (!url.includes("/rows?")) return undefined;
+    const offset = Number(new URL(url).searchParams.get("offset"));
+    return json({
+      rows: rows.slice(offset, offset + size).map((row) => ({ row })),
+      num_rows_total: rows.length,
+    });
+  };
+
+  it("reads a dataset of exactly the most rows it will read", async () => {
+    const { net } = fakeNet(rowsOf(SOURCE_LIMITS.maxRows));
+    expect((await fetchRows(net)).rows).toHaveLength(1_000);
+  });
+
+  it("goes on past a page that is shorter than it asked for, as far as the pages that it allows", async () => {
+    const all = rowsOf(1_000);
+    const { net } = fakeNet(all, pagesOf(all, 91));
+    expect((await fetchRows(net)).rows).toHaveLength(1_000);
+  });
+
+  it("refuses a source that gives short pages for longer than it will wait, and does not return part of the data as if it were all", async () => {
+    const all = rowsOf(1_000);
+    const { net } = fakeNet(all, pagesOf(all, 50));
+    expect((await failureOf(fetchRows(net))).code).toBe("short_page");
+  });
+
+  it("gives each request thirty seconds", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const { net } = fakeNet(rowsOf(1));
+      await fetchRows(net);
+      expect(timeout).toHaveBeenCalled();
+      for (const call of timeout.mock.calls) expect(call).toEqual([30_000]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("tries again when only the first reading of the body fails", async () => {
+    let attempts = 0;
+    const net: Net = {
+      fetch: () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return Promise.resolve(
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  controller.error(new Error("the connection broke"));
+                },
+              }),
+            ),
+          );
+        }
+        return Promise.resolve(json({ fine: true }));
+      },
+      sleep: () => Promise.resolve(),
+    };
+    expect(await getJson(net, "https://example.test/x")).toEqual({ fine: true });
+    expect(attempts).toBe(2);
+  });
+
+  it.each([
+    ["an answer that is final", () => new Response("no", { status: 404 })],
+    ["an answer to try again", () => new Response("down", { status: 503 })],
+    [
+      "an answer that says it is too large",
+      () =>
+        new Response("{}", { headers: { "content-length": String(SOURCE_LIMITS.maxBytes + 1) } }),
+    ],
+  ])("lets go of the body of %s, which would hold the connection", async (_name, make) => {
+    const response = make();
+    const cancel = vi.spyOn(response.body as ReadableStream, "cancel");
+    const { net } = fakeNet([], () => response);
+    await getJson({ ...net, sleep: () => Promise.resolve() }, "https://example.test/x").catch(
+      () => undefined,
+    );
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it("does not hide a mistake that is not the source's, when it fails to get the licence of the dataset", async () => {
+    const net: Net = {
+      fetch: () => Promise.reject(new Error("down")),
+      sleep: () => Promise.reject(new Error("the clock broke")),
+    };
+    await expect(fetchDatasetLicence(net)).rejects.toThrow("the clock broke");
   });
 });

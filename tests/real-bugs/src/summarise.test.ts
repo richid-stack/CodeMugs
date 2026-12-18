@@ -59,6 +59,9 @@ describe("the language of a file", () => {
     ["Makefile", "other"],
     ["dir.ts/readme", "other"],
     [".hidden", "other"],
+    [".ts", "other"],
+    ["src/.js", "other"],
+    ["src/.eslintrc.js", "JavaScript"],
     ["", "other"],
   ])("%s is %s", (path, language) => {
     expect(languageOfPath(path)).toBe(language);
@@ -323,5 +326,51 @@ describe("summarising the bugs", () => {
     expect(text).not.toContain("a-1");
     expect(text).not.toContain("src/x.ts");
     expect(text).not.toContain("t1");
+  });
+});
+
+describe("what is read from a diff is only what a diff says", () => {
+  it("takes a file only from a header, not from a line of a hunk that looks like one", () => {
+    const patch = diffOf([
+      {
+        path: "src/a.ts",
+        hunks: [{ added: ["// diff --git a/x b/evil.py"], removed: ["diff --git a/y b/worse.go"] }],
+      },
+    ]);
+    expect(filesOf(patch)).toEqual(["src/a.ts"]);
+    expect(languageOfPatch(patch)).toBe("TypeScript");
+  });
+});
+
+describe("the order and the counts of a summary", () => {
+  const ts = (parts: Record<string, unknown>) =>
+    bugOf({ patch: diffOf([{ path: "a.ts" }]), ...parts });
+
+  it("breaks a tie between repositories by name, whatever order the rows came in", () => {
+    const rows = [ts({ repo: "o/c" }), ts({ repo: "o/b" }), ts({ repo: "o/a" })];
+    expect(summarise(rows).scoped.repos.map((one) => one.repo)).toEqual(["o/a", "o/b", "o/c"]);
+  });
+
+  it("gives the first and the last day whatever order the rows came in, and takes a date only from the start of the text", () => {
+    const rows = [
+      ts({ created_at: "2023-06-07T00:00:00" }),
+      ts({ created_at: "see 2030-01-01 for details" }),
+      ts({ created_at: "2019-02-03T00:00:00" }),
+      ts({ created_at: "2021-01-02T00:00:00" }),
+    ];
+    const { scoped } = summarise(rows);
+    expect(scoped.firstCreated).toBe("2019-02-03");
+    expect(scoped.lastCreated).toBe("2023-06-07");
+  });
+
+  it("counts the versions that there are, and not the rows that have none", () => {
+    const rows = [
+      ts({ version: undefined }),
+      ts({ version: undefined }),
+      ts({ version: "1" }),
+      ts({ version: "1" }),
+      ts({ version: 2 }),
+    ];
+    expect(summarise(rows).scoped.versions).toBe(2);
   });
 });

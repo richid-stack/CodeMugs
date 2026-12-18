@@ -41,7 +41,7 @@ export function filesOf(patch: string): string[] {
 export function languageOfPath(path: string): string {
   const dot = path.lastIndexOf(".");
   const name = path.slice(path.lastIndexOf("/") + 1);
-  if (dot === -1 || dot < path.length - name.length) return "other";
+  if (dot === -1 || dot <= path.length - name.length) return "other";
   return LANGUAGES[path.slice(dot).toLowerCase()] ?? "other";
 }
 
