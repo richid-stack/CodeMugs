@@ -11,6 +11,20 @@ const licenceSchema = z.object({
 /** At most this many repositories are asked about, however many a dataset has. */
 export const MAX_REPOSITORIES = 100;
 
+async function repositoryIsThere(
+  net: Net,
+  repo: string,
+  headers: Record<string, string>,
+): Promise<boolean> {
+  try {
+    await getJson(net, `https://api.github.com/repos/${repo}`, headers);
+    return true;
+  } catch (error) {
+    if (!(error instanceof SourceError)) throw error;
+    return false;
+  }
+}
+
 /**
  * The licence that GitHub reports for each repository: an SPDX id, `none` where GitHub finds no licence
  * file, `other` where it finds one that it cannot name, and `unknown` where it could not be asked. Only
@@ -41,7 +55,10 @@ export async function fetchRepoLicences(
       else found[repo] = id !== undefined && id !== null && SPDX.test(id) ? id : "unknown";
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
-      found[repo] = error.status === 404 ? "none" : "unknown";
+      // GitHub answers 404 to a repository with no licence file, and also to one that is deleted or
+      // private. It is "none" only when the repository itself can be read.
+      found[repo] =
+        error.status === 404 && (await repositoryIsThere(net, repo, headers)) ? "none" : "unknown";
     }
   }
   return found;

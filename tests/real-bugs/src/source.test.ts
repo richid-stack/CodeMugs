@@ -381,3 +381,93 @@ describe("reading with the limits that are promised", () => {
     await expect(fetchDatasetLicence(net)).rejects.toThrow("the clock broke");
   });
 });
+
+describe("the size of an answer is limited as it is read", () => {
+  const streamOf = (pieces: Uint8Array[], seen: { pulled: number; cancelled: boolean }) => {
+    let next = 0;
+    return new ReadableStream<Uint8Array>({
+      pull(controller) {
+        seen.pulled += 1;
+        const piece = pieces[next];
+        next += 1;
+        if (piece === undefined) controller.close();
+        else controller.enqueue(piece);
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    });
+  };
+
+  it("stops reading, and lets the body go, as soon as it is too large, when the headers do not say how large it is", async () => {
+    const seen = { pulled: 0, cancelled: false };
+    const piece = new Uint8Array(10_000_000).fill(97);
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        seen.pulled += 1;
+        controller.enqueue(piece);
+      },
+      cancel() {
+        seen.cancelled = true;
+      },
+    });
+    const net: Net = {
+      fetch: () => Promise.resolve(new Response(endless)),
+      sleep: () => Promise.resolve(),
+    };
+    expect((await failureOf(getJson(net, "https://example.test/x"))).code).toBe("too_large");
+    expect(seen.cancelled).toBe(true);
+    expect(seen.pulled).toBeLessThanOrEqual(4);
+  });
+
+  it("does not try again an answer that is too large", async () => {
+    let asked = 0;
+    const piece = new Uint8Array(SOURCE_LIMITS.maxBytes + 1).fill(97);
+    const net: Net = {
+      fetch: () => {
+        asked += 1;
+        return Promise.resolve(new Response(piece));
+      },
+      sleep: () => Promise.resolve(),
+    };
+    expect((await failureOf(getJson(net, "https://example.test/x"))).code).toBe("too_large");
+    expect(asked).toBe(1);
+  });
+
+  it("takes an answer of exactly the limit", async () => {
+    const whole = new Uint8Array(SOURCE_LIMITS.maxBytes).fill(97);
+    whole[0] = 34;
+    whole[whole.length - 1] = 34;
+    const seen = { pulled: 0, cancelled: false };
+    const pieces = Array.from({ length: 5 }, (_, index) =>
+      whole.subarray(index * 5_000_000, (index + 1) * 5_000_000),
+    );
+    const net: Net = {
+      fetch: () => Promise.resolve(new Response(streamOf(pieces, seen))),
+      sleep: () => Promise.resolve(),
+    };
+    const text = await getJson(net, "https://example.test/x");
+    expect(typeof text === "string" && text.length).toBe(SOURCE_LIMITS.maxBytes - 2);
+    expect(seen.cancelled).toBe(false);
+  });
+
+  it("reads an answer that has no body at all, as a document that is not JSON", async () => {
+    const net: Net = {
+      fetch: () => Promise.resolve(new Response(null, { status: 204 })),
+      sleep: () => Promise.resolve(),
+    };
+    expect((await failureOf(getJson(net, "https://example.test/x"))).code).toBe("bad_json");
+  });
+
+  it("puts together a character that arrives in two pieces", async () => {
+    const bytes = new TextEncoder().encode('{"name":"café"}');
+    const cut = bytes.indexOf(0xc3) + 1; // between the two bytes of é
+    const seen = { pulled: 0, cancelled: false };
+    const net: Net = {
+      fetch: () =>
+        Promise.resolve(new Response(streamOf([bytes.slice(0, cut), bytes.slice(cut)], seen))),
+      sleep: () => Promise.resolve(),
+    };
+    expect(await getJson(net, "https://example.test/x")).toEqual({ name: "café" });
+  });
+});

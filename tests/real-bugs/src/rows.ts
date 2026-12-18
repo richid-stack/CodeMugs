@@ -48,7 +48,7 @@ export interface Bug {
   readonly patch: string;
   readonly failToPass: number;
   readonly passToPass: number;
-  /** The fields that the source cut short, so that what is read is not the whole of them. */
+  /** The fields that the source cut short and that are not measured (a measured one refuses the row). */
   readonly truncated: readonly string[];
 }
 
@@ -62,9 +62,15 @@ export type Parsed =
  */
 export function parseBug(row: unknown, truncated: readonly string[] = []): Parsed {
   const result = bugSchema.safeParse(row);
-  if (!result.success) {
-    const fields = new Set<string>();
-    for (const issue of result.error.issues) fields.add(String(issue.path[0] ?? "row"));
+  // A field that is measured and that the source cut short is not the whole of what it should be: a
+  // fix with its end missing would be counted as smaller than it is. The row is refused, and the
+  // field is named from the schema's own names.
+  const cut = Object.keys(bugSchema.shape).filter((name) => truncated.includes(name));
+  if (!result.success || cut.length > 0) {
+    const fields = new Set<string>(cut);
+    if (!result.success) {
+      for (const issue of result.error.issues) fields.add(String(issue.path[0] ?? "row"));
+    }
     return { ok: false, fields: [...fields].sort() };
   }
   const value = result.data;

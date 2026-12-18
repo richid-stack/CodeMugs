@@ -161,22 +161,33 @@ describe("what a run asks for and reports", () => {
     ]);
   });
 
-  it("says how many rows have a field that the source cut short", async () => {
-    const { net } = fakeNet(rows, (url) =>
+  const cutShort = (field: string) =>
+    fakeNet(rows, (url) =>
       url.includes("/rows?")
         ? json({
             rows: rows.map((row, index) => ({
               row,
-              truncated_cells: index === 0 ? ["patch"] : [],
+              truncated_cells: index === 0 ? [field] : [],
             })),
             num_rows_total: rows.length,
           })
         : undefined,
-    );
-    const { environment, printed } = environmentOf(net);
+    ).net;
+
+  it("says how many rows have a field cut short that is not measured, and goes on with them", async () => {
+    const { environment, printed } = environmentOf(cutShort("problem_statement"));
     await run(environment);
     expect(printed[0]).toContain(
       "read 3 rows: 3 usable, 0 not, 1 with a field that the source cut short",
     );
+  });
+
+  it("does not count a row whose fix was cut short, and says which field it was", async () => {
+    const { environment, printed } = environmentOf(cutShort("patch"));
+    await run(environment);
+    expect(printed[0]).toContain(
+      "read 3 rows: 2 usable, 1 not, 0 with a field that the source cut short",
+    );
+    expect(printed[0]).toContain("fields that made rows unusable: patch 1");
   });
 });
