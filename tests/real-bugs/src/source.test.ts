@@ -118,7 +118,7 @@ describe("reading the rows", () => {
   });
 
   it("refuses a source that runs out of rows before its total", async () => {
-    const { net } = fakeNet(rowsOf(100), (url) => {
+    const { net, calls } = fakeNet(rowsOf(100), (url) => {
       if (!url.includes("/rows?")) return undefined;
       const offset = Number(new URL(url).searchParams.get("offset"));
       return json({
@@ -127,6 +127,8 @@ describe("reading the rows", () => {
       });
     });
     expect((await failureOf(fetchRows(net))).code).toBe("short_page");
+    // it stops at the first empty page, and does not ask again for pages that will be empty
+    expect(calls).toHaveLength(3);
   });
 
   it.each([

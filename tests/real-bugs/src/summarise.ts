@@ -32,7 +32,7 @@ export const SCOPE = ["JavaScript", "TypeScript"] as const;
 export function filesOf(patch: string): string[] {
   const files = new Set<string>();
   for (const line of patch.split("\n")) {
-    const match = /^diff --git a\/.+? b\/(.+)$/.exec(line);
+    const match = /^diff --git a\/.+? b\/(.+)/.exec(line);
     if (match?.[1] !== undefined) files.add(match[1]);
   }
   return [...files];
@@ -122,8 +122,7 @@ export interface Spread {
 export function spreadOf(values: readonly number[]): Spread {
   if (values.length === 0) return { n: 0, min: 0, median: 0, p90: 0, max: 0 };
   const sorted = [...values].sort((a, b) => a - b);
-  const at = (index: number): number =>
-    sorted[Math.min(Math.max(index, 0), sorted.length - 1)] ?? 0;
+  const at = (index: number): number => sorted[index] ?? 0;
   return {
     n: sorted.length,
     min: at(0),

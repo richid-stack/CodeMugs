@@ -41,7 +41,7 @@ export async function fetchRepoLicences(
       else found[repo] = id !== undefined && id !== null && SPDX.test(id) ? id : "unknown";
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
-      found[repo] = error.code === "http_error" && error.status === 404 ? "none" : "unknown";
+      found[repo] = error.status === 404 ? "none" : "unknown";
     }
   }
   return found;

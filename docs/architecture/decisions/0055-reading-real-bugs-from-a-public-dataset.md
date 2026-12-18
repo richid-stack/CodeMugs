@@ -28,7 +28,7 @@ Before anything is built on it, what is in it should be known from the data itse
 
 - **A new private package, `tests/real-bugs`** (no new third-party dependency; it reads the limits of a proposal from `@codemugs/change-proposal`), and a workflow, `real-bugs-shape.yml`.
 - **The description of the dataset used to write this was read from pages as they were weeks earlier** (300 rows, JavaScript 26 and TypeScript 17, MIT). The run prints what it finds, and that is what counts.
-- Tested with stand-ins for the three services that it reads (160 tests: pages, retries, every failure code, rows that are poisoned, what is printed). **Not run against the real source from this machine**, whose network is limited; the first real read is the workflow's.
+- Tested with stand-ins for the three services that it reads (188 tests: pages, retries, every failure code, limits at their edges, rows that are poisoned, what is printed). Then tested against itself: 164 small faults were planted in the code one at a time (a limit moved, a check turned round, a retry taken out, an escape left out), and the tests caught 134 of them the first time. The 30 that were missed showed two real weaknesses, now fixed (a source that gave short pages could have passed as the whole dataset, and a line inside a fix that looked like a file header could have been read as a file) and gaps in the tests, now closed. Faults planted again after that were all caught except two that cannot show with the code as it is (`@` for `@@` at the start of a hunk, and `<= 1` for `=== 1` files) and one unreachable fallback. **Not run against the real source from this machine**, whose network is limited; the first real read is the workflow's.
 
 ## Planned (not built)
 
