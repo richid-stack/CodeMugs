@@ -408,6 +408,9 @@ importers:
       '@codemugs/root-cause-analysis':
         specifier: workspace:*
         version: link:../../core/root-cause-analysis
+      '@codemugs/sandbox-manager':
+        specifier: workspace:*
+        version: link:../../engineering/sandbox-manager
       zod:
         specifier: 4.6.7
         version: 4.6.7
