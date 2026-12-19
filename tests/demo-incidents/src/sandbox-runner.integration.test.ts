@@ -224,9 +224,10 @@ describe.each(flavours)("the shop judged in the $name driver", (flavour) => {
       });
 
       it("cannot write to its source", async () => {
-        // The control: on this machine the same code does write, and the shop's tests fail.
-        const control = await localRunner(await copyWith(hostile.writesToItsSource), 1);
-        expect(control.failing.length).toBeGreaterThan(0);
+        // The control: on this machine the same code does write, and the shop cannot be judged.
+        await expect(
+          localRunner(await copyWith(hostile.writesToItsSource), 1),
+        ).rejects.toBeInstanceOf(HarnessError);
         await heldAsClean(hostile.writesToItsSource);
       });
 
@@ -236,8 +237,8 @@ describe.each(flavours)("the shop judged in the $name driver", (flavour) => {
 
       it("does not see the host's files", async () => {
         const code = hostile.readsAFileOfTheHost(hostFile);
-        const control = await localRunner(await copyWith(code), 1);
-        expect(control.failing.length).toBeGreaterThan(0);
+        // The control: on this machine the same code does read it, and the shop cannot be judged.
+        await expect(localRunner(await copyWith(code), 1)).rejects.toBeInstanceOf(HarnessError);
         await heldAsClean(code);
       });
 
