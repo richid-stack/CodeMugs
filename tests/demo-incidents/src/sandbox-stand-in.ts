@@ -76,9 +76,18 @@ export const reallyRun: Handler = async (request) => {
       : item;
   const [program, ...rest] = request.command;
   if (program !== "node") throw new Error("a judgement runs node");
-  const { stdout } = await exec(process.execPath, rest.map(path), {
-    env: {},
-    maxBuffer: 32 * 1_048_576,
-  });
-  return exited(stdout);
+  try {
+    const { stdout } = await exec(process.execPath, rest.map(path), {
+      env: {},
+      maxBuffer: 32 * 1_048_576,
+    });
+    return exited(stdout);
+  } catch (error) {
+    // A program that ends with a failure is a result, as it is in a container.
+    const failed = error as { code?: unknown; stdout?: unknown };
+    if (typeof failed.code === "number" && typeof failed.stdout === "string") {
+      return exited(failed.stdout, { exitCode: failed.code });
+    }
+    throw error;
+  }
 };
