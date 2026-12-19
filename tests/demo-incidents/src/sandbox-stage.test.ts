@@ -14,7 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SHOP_DIRECTORY } from "./materialise.js";
@@ -118,6 +118,21 @@ describe("what is staged", () => {
     }
   });
 
+  it("is under an absolute directory, whether the workspace and the copy are given as relative paths or not", async () => {
+    await writeFile(join(shop, "a.ts"), "x");
+    const staged = await stageShop(
+      relative(process.cwd(), workspace),
+      relative(process.cwd(), shop),
+    );
+    try {
+      expect(isAbsolute(staged.directory)).toBe(true);
+      expect(staged.directory.startsWith(`${workspace}/`)).toBe(true);
+      expect(await readFile(join(staged.directory, STAGED.shop, "a.ts"), "utf8")).toBe("x");
+    } finally {
+      await staged.cleanup();
+    }
+  });
+
   it("is a directory of its own for each staging, removed by its cleanup, and by nothing else", async () => {
     const one = await stageShop(workspace, shop);
     const two = await stageShop(workspace, shop);
@@ -187,6 +202,24 @@ describe("what is refused", () => {
     expect(await refused()).toBeInstanceOf(StagingError);
     await nothingLeft();
   }, 60_000);
+
+  it("has the limits that are written here", () => {
+    expect(STAGING_LIMITS).toEqual({ entries: 2_000, bytes: 16 * 1_048_576, depth: 16 });
+  });
+
+  it("a copy that is exactly the bytes of the limit is staged, with the two scripts counted in it, and one byte more is not", async () => {
+    let scripts = 0;
+    for (const script of [STAGED.testsScript, STAGED.trafficScript]) {
+      scripts += (await stat(join(TRAFFIC, script))).size;
+    }
+    await writeFile(join(shop, "big.bin"), "");
+    await truncate(join(shop, "big.bin"), STAGING_LIMITS.bytes - scripts);
+    const staged = await stageShop(workspace, shop);
+    await staged.cleanup();
+    await truncate(join(shop, "big.bin"), STAGING_LIMITS.bytes - scripts + 1);
+    expect(await refused()).toBeInstanceOf(StagingError);
+    await nothingLeft();
+  });
 
   it("a copy that is more bytes than the limit, without reading the file that is too large", async () => {
     await writeFile(join(shop, "big.bin"), "");

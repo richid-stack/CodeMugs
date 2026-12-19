@@ -269,11 +269,34 @@ describe("what is asked of the sandbox", () => {
 
   it("does not take limits that the sandbox manager's policy refuses, and says nothing of them", async () => {
     const driver = standIn(answers);
-    const error = await failureOf(runnerOf(driver, { limits: { memoryMb: 10_000_000 } })(shop, 1));
+    const error = await failureOf(runnerOf(driver, { limits: { memoryMb: 1 } })(shop, 1));
     expect(error).toBeInstanceOf(ShopSandboxError);
     expect((error as ShopSandboxError).code).toBe("sandbox_failed");
     expect(driver.requests).toEqual([]);
     expect(await readdir(workspace)).toEqual([]);
+  });
+
+  it.each([
+    ["cpus", 2],
+    ["memoryMb", 1_025],
+    ["pids", 1_001],
+    ["wallClockSeconds", 151],
+    ["outputBytes", 4 * 1_048_576 + 1],
+    ["memoryMb", Number.NaN],
+    ["memoryMb", Number.POSITIVE_INFINITY],
+  ])(
+    "does not take a limit that is higher than the one that is written here: %s of %s",
+    (key, value) => {
+      const driver = standIn(answers);
+      expect(() => runnerOf(driver, { limits: { [key]: value } })).toThrow(RangeError);
+      expect(driver.requests).toEqual([]);
+    },
+  );
+
+  it("takes a limit that is exactly the one that is written here", async () => {
+    const driver = standIn(answers);
+    await runnerOf(driver, { limits: { ...SHOP_SANDBOX.limits } })(shop, 1);
+    expect(driver.requests[0]?.policy.limits).toEqual(SHOP_SANDBOX.limits);
   });
 
   it("does not take an image that is a tag and not a digest", async () => {
@@ -480,10 +503,16 @@ describe("a copy that does not run", () => {
       JSON.stringify({ files: -1, tests: [] }),
       JSON.stringify({ files: 1, tests: [], extra: true }),
       JSON.stringify({ files: 1, tests: [{ file: "a".repeat(513), name: "b", status: "passed" }] }),
+      JSON.stringify({
+        files: 1,
+        tests: [{ file: "a", name: "b".repeat(4_097), status: "passed" }],
+      }),
+      JSON.stringify({ files: 100_001, tests: [] }),
     ];
     for (const line of rejected) {
       const error = await harnessFailure(exited(`${line}\n`), "tests");
       expect(error.message).toContain("its answer was rejected");
+      expect(error.script).toBe(STAGED.testsScript);
     }
     const rejectedTraffic = [
       "[]",
@@ -502,11 +531,42 @@ describe("a copy that does not run", () => {
       JSON.stringify({ events: [], statuses: { "200": -1 } }),
       JSON.stringify({ events: [], statuses: { "200": 1.5 } }),
       JSON.stringify({ events: [], statuses: {}, extra: 1 }),
+      JSON.stringify({ events: [{ type: "a", occurredAt: "now" }], statuses: {} }),
+      JSON.stringify({
+        events: [{ type: "a".repeat(257), occurredAt: "now", attributes: {} }],
+        statuses: {},
+      }),
+      JSON.stringify({
+        events: [{ type: "a", occurredAt: "n".repeat(65), attributes: {} }],
+        statuses: {},
+      }),
+      JSON.stringify({
+        events: [{ type: "a", occurredAt: "now", attributes: { ["k".repeat(257)]: 1 } }],
+        statuses: {},
+      }),
+      JSON.stringify({ events: [], statuses: { ["2".repeat(17)]: 1 } }),
     ];
     for (const line of rejectedTraffic) {
       const error = await harnessFailure(exited(`${line}\n`), "traffic");
       expect(error.message).toContain("its answer was rejected");
+      expect(error.script).toBe(STAGED.trafficScript);
     }
+  });
+
+  it("because it names more tests than a judgement may hold, and accepts exactly that many", async () => {
+    const test = { file: "a", name: "b", status: "passed" };
+    const many = (count: number): string =>
+      `${JSON.stringify({ files: 1, tests: Array.from({ length: count }, () => test) })}\n`;
+    const holds = await harnessFailure(exited(many(100_001)), "tests");
+    expect(holds.message).toContain("its answer was rejected");
+    const runner = runnerOf(
+      standIn((request) =>
+        request.command[1]?.includes(STAGED.testsScript) === true
+          ? exited(many(100_000))
+          : exited(`${TRAFFIC_LINE}\n`),
+      ),
+    );
+    expect((await runner(shop, 1)).tests).toHaveLength(100_000);
   });
 
   it("and what it printed is never in the error", async () => {

@@ -87,7 +87,11 @@ export interface SandboxRunnerOptions {
    * model's change may be run on says so (ADR 0007 decision 5).
    */
   readonly minimumIsolation: IsolationLevel;
-  /** Lower limits for a test. The sandbox manager refuses what its policy does not accept. */
+  /**
+   * Lower limits, for a test. A limit can be lowered and not raised: what code that a model wrote
+   * may use is written in {@link SHOP_SANDBOX}. A value below what the sandbox manager's policy
+   * accepts is refused when a judgement is made.
+   */
   readonly limits?: Partial<ShopSandboxLimits>;
 }
 
@@ -141,6 +145,7 @@ const trafficAnswer = z.strictObject({
  * shop's own tests and telemetry has with any runner.
  */
 export function createSandboxRunner(options: SandboxRunnerOptions): ShopRunner {
+  const limits = { ...SHOP_SANDBOX.limits, ...loweredLimits(options.limits) };
   return async (directory: string, seed: number): Promise<Evaluation> => {
     if (!Number.isSafeInteger(seed) || seed < 0) {
       throw new RangeError("the seed is a whole number that is not negative");
@@ -157,8 +162,8 @@ export function createSandboxRunner(options: SandboxRunnerOptions): ShopRunner {
     let failure: Error | undefined;
     try {
       const [tests, traffic] = await Promise.allSettled([
-        runScript(options, staged.directory, STAGED.testsScript, []),
-        runScript(options, staged.directory, STAGED.trafficScript, [String(seed)]),
+        runScript(options, limits, staged.directory, STAGED.testsScript, []),
+        runScript(options, limits, staged.directory, STAGED.trafficScript, [String(seed)]),
       ]);
       failure = firstFailure([tests, traffic]);
       if (failure === undefined && tests.status === "fulfilled" && traffic.status === "fulfilled") {
@@ -202,8 +207,23 @@ async function checkSandbox(options: SandboxRunnerOptions): Promise<void> {
   }
 }
 
+/** The limits that a caller asked for, if every one is at or below what is written here. */
+function loweredLimits(asked: Partial<ShopSandboxLimits> | undefined): Partial<ShopSandboxLimits> {
+  const kept: Partial<ShopSandboxLimits> = {};
+  for (const key of Object.keys(SHOP_SANDBOX.limits) as (keyof ShopSandboxLimits)[]) {
+    const value = asked?.[key];
+    if (value === undefined) continue;
+    if (!(value <= SHOP_SANDBOX.limits[key])) {
+      throw new RangeError(`the limit ${key} can be lowered and not raised`);
+    }
+    kept[key] = value;
+  }
+  return kept;
+}
+
 async function runScript(
   options: SandboxRunnerOptions,
+  limits: ShopSandboxLimits,
   sourceDirectory: string,
   script: string,
   args: readonly string[],
@@ -214,7 +234,7 @@ async function runScript(
       {
         policy: {
           image: options.image,
-          limits: { ...SHOP_SANDBOX.limits, ...options.limits },
+          limits,
           mounts: {
             source: { containerPath: SHOP_SANDBOX.sourcePath },
             scratch: { containerPath: SHOP_SANDBOX.scratchPath, sizeMb: SHOP_SANDBOX.scratchMb },

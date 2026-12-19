@@ -42,8 +42,8 @@ export type ShopRunner = (directory: string, seed: number) => Promise<Evaluation
  * **That is on this machine, next to whatever this process can reach, so it is only for code that this
  * repository wrote: the reference fixes and the scripted models of the tests.** Code that a model wrote
  * must not run here (invariant 8: nothing built from outside this repository runs outside the sandbox),
- * and in a run with a real model it could read the keys of the process that started it. A runner that
- * puts the copy in the sandbox is the thing that a live run needs, and it is not built yet.
+ * and in a run with a real model it could read the keys of the process that started it. `createSandboxRunner`
+ * (ADR 0056) puts the copy in the sandbox and is the one for a live run.
  */
 export const localRunner: ShopRunner = (directory, seed) => evaluateShop(directory, seed);
 
