@@ -53,7 +53,7 @@ A planted-fault check on the two new files (115 changes to the policy, the stagi
 
 ## Planned (not built)
 
-- **A live run on the two free tiers, with this runner**, on the demo shop's synthetic data only, by hand and recorded, in a workflow of its own.
+- **A live run on the two free tiers, with this runner**, on the demo shop's synthetic data only, by hand and recorded, in a workflow of its own. Built since: [ADR 0057](0057-running-a-models-fixes-live-in-the-sandbox.md); not yet run.
 - Several candidate changes for a case, judged in turn, and more than one seed.
 - Judging a real bug from the public dataset of [ADR 0055](0055-reading-real-bugs-from-a-public-dataset.md) in the sandbox. That needs its own image and a decision about sending an open-source project's code (not a customer's) to a free tier, which [ADR 0044](0044-a-providers-terms-for-data.md) does not allow today and which has not been decided.
 - Removing the tamper limit above.

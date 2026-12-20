@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { Secret } from "@codemugs/configuration";
 import type { ModelProvider } from "@codemugs/model-gateway";
 import { SandboxError } from "@codemugs/sandbox-manager";
@@ -8,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { loadIncidents } from "./catalogue.js";
 import { EVALUATION_CLASSES } from "./live-gateway.js";
 import { PreflightFailed, runLiveFix, UnknownIncident } from "./live-fix.js";
+import { materialiseIncident } from "./materialise.js";
 import { ShopSandboxError } from "./sandbox-runner.js";
 import { exited, reallyRun, standIn, type Handler } from "./sandbox-stand-in.js";
 import type { Incident } from "./schema.js";
@@ -20,6 +23,8 @@ import {
 } from "./scripted-model.js";
 
 vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
+
+const exec = promisify(execFile);
 
 // Made of pieces, so that no scanner takes it for a key; it is not one.
 const KEY = [
@@ -152,12 +157,16 @@ describe("a run on the demo shop in which a model that knows the fix is asked", 
     own = join(base, "work");
     await mkdir(own);
     const run = setup(fixer(referenceFix(incidents)), { options: { workspaceRoot: own } });
+    // What is in the temporary folder before the run, so that what an earlier run left is not this one's.
+    const before = new Set(await readdir(tmpdir()));
     result = await runLiveFix(run.options);
     lines = run.lines;
     sent = run.api.sent;
     driver = run.driver;
     left = await readdir(own);
-    leftInTemporary = (await readdir(tmpdir())).filter((name) => name.startsWith("fix-preflight-"));
+    leftInTemporary = (await readdir(tmpdir())).filter(
+      (name) => name.startsWith("fix-preflight-") && !before.has(name),
+    );
     await rm(base, { recursive: true, force: true });
   });
 
@@ -265,7 +274,65 @@ describe("a run with a pause", () => {
   });
 });
 
+describe("a run in which the files are chosen", () => {
+  it("shows the model less, says so, and still sends the shop's files and nothing else", async () => {
+    const [one] = incidents;
+    const only = [(one as Incident).id];
+    const every = setup(fixer(referenceFix(incidents)), { options: { incidents: only } });
+    await runLiveFix(every.options);
+    expect(every.lines[1]).toContain("every file shown");
+
+    const chosen = setup(fixer(referenceFix(incidents)), {
+      options: { incidents: only, fileCharacters: 12_000 },
+    });
+    await runLiveFix(chosen.options);
+    expect(chosen.lines[1]).toContain("files chosen, at most 12000 characters");
+    expect(chosen.api.sent[0]?.user.length).toBeLessThan(
+      (every.api.sent[0]?.user.length ?? 0) * 0.7,
+    );
+    for (const sentOne of chosen.api.sent) {
+      for (const path of [...sentOne.user.matchAll(/path: (\S+)\n/g)].map(
+        (match) => match[1] ?? "",
+      )) {
+        expect(path).toMatch(/^src\/[a-z]+\.ts$/);
+      }
+    }
+  });
+
+  it("refuses a number of characters that a choice does not take, before the sandbox is used or anything is asked", async () => {
+    const run = setup(fixer(referenceFix(incidents)), { options: { fileCharacters: 0 } });
+    await expect(runLiveFix(run.options)).rejects.toMatchObject({ code: "invalid_budget" });
+    expect(run.api.sent).toEqual([]);
+    expect(run.driver.requests).toEqual([]);
+  });
+});
+
 describe("a run that does not start", () => {
+  it("is stopped before any model is asked when the tests pass and a detector still finds something in the unchanged shop", async () => {
+    const [one] = incidents;
+    // The sandbox answers the tests as the shop is, and the traffic as the shop is with a fault in it.
+    const noticing: Handler = async (request) => {
+      if (!request.command.some((part) => part.endsWith("run-traffic.ts"))) {
+        return await reallyRun(request);
+      }
+      const faulty = await mkdtemp(join(root, "faulty-"));
+      await materialiseIncident(faulty, one as Incident);
+      const { stdout } = await exec(
+        process.execPath,
+        [
+          join(request.sourceDirectory ?? "", "harness", "run-traffic.ts"),
+          faulty,
+          request.command.at(-1) ?? "1",
+        ],
+        { env: {}, maxBuffer: 32 * 1_048_576 },
+      );
+      return exited(stdout);
+    };
+    const run = setup(fixer(referenceFix(incidents)), { handler: noticing });
+    await expect(runLiveFix(run.options)).rejects.toBeInstanceOf(PreflightFailed);
+    expect(run.api.sent).toEqual([]);
+  });
+
   it("is stopped before any model is asked when the sandbox does not judge the unchanged shop as healthy", async () => {
     const failing: Handler = async (request) =>
       request.command[1]?.includes("run-tests.ts") === true

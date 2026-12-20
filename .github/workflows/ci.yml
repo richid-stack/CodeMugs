@@ -76,7 +76,8 @@ jobs:
         # gVisor release 20261109.0 for x86_64, pinned by the checksum of its archive. Both were
         # read from Google's release bucket on 2026-11-11 and are trusted on first use. To update:
         # read the new release's gvisor.tar.zstd.sha512, run the sandbox tests, and change both
-        # values in one reviewed commit (ADR 0018).
+        # values in one reviewed commit (ADR 0018). fix-evaluation.yml installs the same release
+        # by the same checksum: change it in that commit too.
         env:
           GVISOR_RELEASE: "20261109.0"
           GVISOR_SHA512: "0a0041fd862f4ea3042a9db8d41c742f48a01f909699adc2a0256e46d85e53f97b82b9fd154b3dce636f62b8d557677639f91c77d13f3f875ff9fa535275393c"
