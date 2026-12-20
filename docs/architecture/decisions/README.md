@@ -58,5 +58,6 @@
 | [0054](0054-verifying-a-proposed-change-by-experiment.md)           | Verifying a proposed change by experiment                                           | Accepted for the part built  |
 | [0055](0055-reading-real-bugs-from-a-public-dataset.md)             | Reading real bugs from a public dataset                                             | Accepted for the part built  |
 | [0056](0056-judging-the-demo-shop-in-the-sandbox.md)                | Judging the demo shop in the sandbox                                                | Accepted for the part built  |
+| [0057](0057-running-a-models-fixes-live-in-the-sandbox.md)          | Running a model's fixes live, judged in the sandbox                                 | Accepted for the part built  |
 
 See [0001](0001-record-architecture-decisions.md) for the format and when to write one.

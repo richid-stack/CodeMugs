@@ -20,21 +20,22 @@ Difficulty is the author's judgement: 1 is a bug that a reader finds from the sy
 
 ## What is in the package
 
-| Path                     | What it is                                                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `incidents/*.json`       | One file for each incident, named for its id and checked by `src/schema.ts`                                                                                                  |
-| `src/edits.ts`           | Applies exact-text edits to a directory, undoes them, and hashes a tree                                                                                                      |
-| `src/materialise.ts`     | Makes a standalone copy of the shop, with or without a fault                                                                                                                 |
-| `src/detectors.ts`       | Five pure functions from the shop's telemetry events to findings                                                                                                             |
-| `src/evaluate.ts`        | Runs a copy's tests and a day of traffic in processes of their own, and says what failed and what was found                                                                  |
-| `traffic/run-tests.ts`   | Runs a copy's tests with Node's test runner and prints how each went                                                                                                         |
-| `traffic/run-traffic.ts` | Starts a copy and sends it a day's traffic over HTTP, the same for the same seed                                                                                             |
-| `src/incidents.test.ts`  | The proof for the shop on main and for each incident                                                                                                                         |
-| `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050); optionally with the files chosen for each case (ADR 0052)            |
-| `src/live-diagnosis*.ts` | Runs the evaluation against a real provider's API, by hand, with the demo shop's data only (ADR 0051)                                                                        |
-| `src/fix-*.ts`           | Puts a proposed change into a copy of the shop that has a fault and judges it by the shop's tests and detectors; the run from finding to verdict (ADR 0054)                  |
-| `src/sandbox-*.ts`       | Judges a copy of the shop in the sandbox: stages it, runs its tests and its traffic in containers with no network, and gives the answer that `evaluateShop` gives (ADR 0056) |
-| `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                                                                                       |
+| Path                     | What it is                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `incidents/*.json`       | One file for each incident, named for its id and checked by `src/schema.ts`                                                                                                   |
+| `src/edits.ts`           | Applies exact-text edits to a directory, undoes them, and hashes a tree                                                                                                       |
+| `src/materialise.ts`     | Makes a standalone copy of the shop, with or without a fault                                                                                                                  |
+| `src/detectors.ts`       | Five pure functions from the shop's telemetry events to findings                                                                                                              |
+| `src/evaluate.ts`        | Runs a copy's tests and a day of traffic in processes of their own, and says what failed and what was found                                                                   |
+| `traffic/run-tests.ts`   | Runs a copy's tests with Node's test runner and prints how each went                                                                                                          |
+| `traffic/run-traffic.ts` | Starts a copy and sends it a day's traffic over HTTP, the same for the same seed                                                                                              |
+| `src/incidents.test.ts`  | The proof for the shop on main and for each incident                                                                                                                          |
+| `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050); optionally with the files chosen for each case (ADR 0052)             |
+| `src/live-diagnosis*.ts` | Runs the evaluation against a real provider's API, by hand, with the demo shop's data only (ADR 0051)                                                                         |
+| `src/live-fix*.ts`       | Takes each fault from the finding to the shop's verdict with a real provider's model, judging every change in the sandbox, by hand, with the demo shop's data only (ADR 0057) |
+| `src/fix-*.ts`           | Puts a proposed change into a copy of the shop that has a fault and judges it by the shop's tests and detectors; the run from finding to verdict (ADR 0054)                   |
+| `src/sandbox-*.ts`       | Judges a copy of the shop in the sandbox: stages it, runs its tests and its traffic in containers with no network, and gives the answer that `evaluateShop` gives (ADR 0056)  |
+| `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                                                                                        |
 
 ## Use
 
@@ -124,6 +125,16 @@ console.log(formatFixReport(report)); // ids, paths, outcomes, counts, cost; not
 **`localRunner` runs the copy on this machine, so it is only for code that this repository wrote: the reference fixes and the scripted models of the tests. Code that a model wrote must not be run with it**, which is why the runner is an argument with no default. A runner that puts the copy in the sandbox exists (`createSandboxRunner`, [ADR 0056](../../docs/architecture/decisions/0056-judging-the-demo-shop-in-the-sandbox.md)); no workflow runs this against a real model.
 
 With scripted models over the real shop: the reference fix of each incident is `fixed`; a change that does nothing is `left_broken`; a fix with an extra edit that breaks a test is `broke_other`; a model that is sure of the wrong file has its changes refused by the check, or, when its change is harmless, left broken by the shop. That shows the harness tells them apart. **It says nothing about any real model.**
+
+### Against a real provider, with the sandbox
+
+The workflow **Fix evaluation** (Actions, run by hand, from `main` only) takes the five faults, twice each, from the finding to the shop's verdict: a real model says where the cause is, is asked for a change, the platform's check lets it through or not, and a change that passes is **judged in the sandbox** by the shop's own tests and detectors, in gVisor unless the run asks for a hardened container, never at less than it asked for ([ADR 0057](../../docs/architecture/decisions/0057-running-a-models-fixes-live-in-the-sandbox.md)). Before any model is asked, the sandbox has to judge the unchanged shop as healthy. It prints each case's outcome and then the totals, never what a model wrote.
+
+```bash
+pnpm --filter "@codemugs/demo-incidents..." build   # the workflow does this; it runs node tests/demo-incidents/dist/live-fix-main.js
+```
+
+**Ten cases that the shop's author wrote are not a benchmark, and a change judged `fixed` has passed only this shop's tests and one day of its traffic.** When this was written, the workflow had not been run. The tests use a stand-in for the provider's API and a stand-in for the sandbox.
 
 ## What the proof says
 
