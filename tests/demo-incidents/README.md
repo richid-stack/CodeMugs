@@ -123,7 +123,7 @@ const report = await runFixEvaluation({
 console.log(formatFixReport(report)); // ids, paths, outcomes, counts, cost; nothing a model wrote
 ```
 
-**`localRunner` runs the copy on this machine, so it is only for code that this repository wrote: the reference fixes and the scripted models of the tests. Code that a model wrote must not be run with it**, which is why the runner is an argument with no default. A runner that puts the copy in the sandbox exists (`createSandboxRunner`, [ADR 0056](../../docs/architecture/decisions/0056-judging-the-demo-shop-in-the-sandbox.md)); no workflow runs this against a real model.
+**`localRunner` runs the copy on this machine, so it is only for code that this repository wrote: the reference fixes and the scripted models of the tests. Code that a model wrote must not be run with it**, which is why the runner is an argument with no default. A runner that puts the copy in the sandbox exists (`createSandboxRunner`, [ADR 0056](../../docs/architecture/decisions/0056-judging-the-demo-shop-in-the-sandbox.md)); the workflow below runs it against a real model.
 
 With scripted models over the real shop: the reference fix of each incident is `fixed`; a change that does nothing is `left_broken`; a fix with an extra edit that breaks a test is `broke_other`; a model that is sure of the wrong file has its changes refused by the check, or, when its change is harmless, left broken by the shop. That shows the harness tells them apart. **It says nothing about any real model.**
 
@@ -135,7 +135,22 @@ The workflow **Fix evaluation** (Actions, run by hand, from `main` only) takes t
 pnpm --filter "@codemugs/demo-incidents..." build   # the workflow does this; it runs node tests/demo-incidents/dist/live-fix-main.js
 ```
 
-**Ten cases that the shop's author wrote are not a benchmark, and a change judged `fixed` has passed only this shop's tests and one day of its traffic.** When this was written, the workflow had not been run. The tests use a stand-in for the provider's API and a stand-in for the sandbox.
+**Ten cases that the shop's author wrote are not a benchmark, and a change judged `fixed` has passed only this shop's tests and one day of its traffic.** When this was written, the workflow had not been run. The tests use a stand-in for the provider's API and a stand-in for the sandbox; the runs below used the real ones.
+
+#### Recorded fix runs
+
+By hand from `main`, 2026-12-24, free keys, the demo shop only, judged in gVisor. The unchanged shop was judged healthy before each run. Every case was asked once in each run. "Fixed" is the shop's own verdict: every test passes and no detector finds anything.
+
+| Provider and model                                                              | Shown: fixed | File withheld: a change was tried | What else happened                                                                                                                                     |
+| ------------------------------------------------------------------------------- | ------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A. Gemini API, `gemini-flash-lite-latest`, every file shown, pause 10 s         | 3 of 5       | in 0 of 5                         | The other 2 shown cases were not answered: Google returned `503`, "high demand". 109,100 tokens in, 2,312 out                                          |
+| B. The same, **only the 2 faults that were not answered**, pause 20 s           | 2 of 2       | in 0 of 2                         | So all 5 faults were fixed once, **over two runs**. One withheld case was `output_invalid`                                                             |
+| C. Groq, `openai/gpt-oss-20b`, files chosen, 12,000 characters, pause 60 s      | 1 of 5       | in 0 of 5                         | **Run with a setting missing** (`reasoning_effort`): 4 cases ran out of answer tokens or were refused as invalid JSON. Not a fair measure of the model |
+| D. The same with `reasoning_effort: low`, as in the diagnosis runs on this tier | 2 of 5       | in 1 of 5, judged `broke_other`   | Of the other shown cases, 1 change left the fault in place, 1 diagnosis was thrown out by the platform's check, and 1 time the model said "not enough" |
+
+**What this shows about the platform.** In run D two changes were wrong: one did not remove the fault, and one, made for a file that was not the cause, broke something that had worked. The check on the edit let both through, as it is meant to (they were well formed and in scope), and the run in the sandbox rejected both. Judging by experiment is what caught them.
+
+**What it does not show.** How often either model is right: these are ten cases that the shop's author wrote, asked once, and in the diagnosis runs the noise between two runs was about one case in five.
 
 ## What the proof says
 

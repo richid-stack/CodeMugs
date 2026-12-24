@@ -1,6 +1,6 @@
 # 0057. Running a model's fixes live, judged in the sandbox
 
-- **Status:** Accepted for the part built: a workflow, run by hand from `main`, that takes the demo shop's labelled faults from the finding to the shop's verdict with a real model and judges every change it proposes in the sandbox. Step 9c of the roadmap, after [ADR 0056](0056-judging-the-demo-shop-in-the-sandbox.md). **When this was written it had not been run against a real provider**; the first runs are recorded where the diagnosis evaluation's are, in the README of `tests/demo-incidents`, once they exist. It does not close release gate 8, 16 or 17.
+- **Status:** Accepted for the part built: a workflow, run by hand from `main`, that takes the demo shop's labelled faults from the finding to the shop's verdict with a real model and judges every change it proposes in the sandbox. Step 9c of the roadmap, after [ADR 0056](0056-judging-the-demo-shop-in-the-sandbox.md). First run on two free tiers on 2026-12-24 (see [The first runs](#the-first-runs)). It does not close release gate 8, 16 or 17.
 - **Date:** 2026-12-19
 
 ## Context
@@ -27,7 +27,17 @@ A planted-fault check on the new files and on the gateway builder that was taken
 
 An earlier count (64 of 66 caught at first) was wrong. One planted fault left a folder behind, which made a test fail for every change after it, so they looked caught. That test now compares the temporary folder before and after the run.
 
-**These tests do not show how a real model does, or that the run works against a real provider or a real sandbox from a workflow.** That is what the first runs are for.
+**These tests do not show how a real model does, or that the run works against a real provider or a real sandbox from a workflow.** The runs below do.
+
+## The first runs
+
+By hand from `main` on 2026-12-24, in gVisor, on the demo shop only; the full table is in the [README of `tests/demo-incidents`](../../../tests/demo-incidents/README.md#recorded-fix-runs). The workflow worked as built: the unchanged shop was judged healthy, and every change was judged in the sandbox.
+
+- **Gemini `gemini-flash-lite-latest`** fixed 3 of 5 shown cases in one run; Google did not answer the other 2, and a second run of only those fixed both.
+- **Groq `openai/gpt-oss-20b`** fixed 2 of 5 with `reasoning_effort: low`. A first run without that setting fixed 1 and is not a fair measure.
+- **Two wrong changes passed the check and were rejected by the experiment** (one left the fault, one broke something else). This is the case that judging by experiment exists for, seen with a real model.
+- **With the fault's file withheld, no run fixed anything**, and one change was tried across the runs' withheld cases; the experiment rejected it.
+- Nothing was billed: the price was set to zero for both free tiers.
 
 ## Limits
 
@@ -39,7 +49,7 @@ An earlier count (64 of 66 caught at first) was wrong. One planted fault left a 
 
 ## Planned (not built)
 
-- The first runs, recorded: which model, which tier, what came of the ten cases, and what it shows about the platform and not only about the model.
+- Repeated runs, so that a count is a rate and not one draw.
 - Several candidate changes for a case, judged in turn, and more than one seed ([ADR 0054](0054-verifying-a-proposed-change-by-experiment.md)).
 - The two-step form of decision 9, if a key that costs money is ever put in this workflow.
 - A change that opens a pull request on the demo repository, which is the rest of step 9c.
