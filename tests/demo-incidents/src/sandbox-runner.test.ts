@@ -1,12 +1,8 @@
-import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import {
-  assertValidatedRequest,
   SandboxError,
-  type IsolationLevel,
   type SandboxDriver,
   type SandboxResult,
   type SandboxRunRequest,
@@ -22,11 +18,11 @@ import {
   type SandboxRunnerOptions,
 } from "./sandbox-runner.js";
 import { STAGED } from "./sandbox-stage.js";
+import { exited, reallyRun, standIn, type Handler } from "./sandbox-stand-in.js";
 import type { Incident } from "./schema.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
-const exec = promisify(execFile);
 const IMAGE = `docker.io/library/node@sha256:${"a".repeat(64)}`;
 
 let root: string;
@@ -49,70 +45,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
-
-/** What a run ended as, for a program that exited with 0 and printed `stdout`. */
-function exited(stdout: string, more: Partial<SandboxResult> = {}): SandboxResult {
-  return {
-    outcome: "exited",
-    exitCode: 0,
-    stdout,
-    stderr: "",
-    stdoutTruncated: false,
-    stderrTruncated: false,
-    durationMs: 1,
-    ...more,
-  };
-}
-
-type Handler = (request: SandboxRunRequest) => SandboxResult | Promise<SandboxResult>;
-
-interface StandIn extends SandboxDriver {
-  readonly requests: SandboxRunRequest[];
-  /** What the staged directory held at the time of each run, as `d` and `f` lines. */
-  readonly seen: string[][];
-}
-
-function standIn(
-  handler: Handler,
-  more: { isolation?: IsolationLevel; available?: boolean } = {},
-): StandIn {
-  const requests: SandboxRunRequest[] = [];
-  const seen: string[][] = [];
-  return {
-    name: "stand-in",
-    isolation: more.isolation ?? "gvisor",
-    requests,
-    seen,
-    availability: () =>
-      Promise.resolve(
-        more.available === false
-          ? { available: false, reason: "no daemon at /var/run/docker.sock" }
-          : { available: true },
-      ),
-    run: async (request) => {
-      assertValidatedRequest(request);
-      requests.push(request);
-      seen.push((await readdir(request.sourceDirectory ?? ".", { recursive: true })).sort());
-      return await handler(request);
-    },
-  };
-}
-
-/** Runs what the sandbox would run, on this machine, with the staged directory standing in for the mount. */
-const reallyRun: Handler = async (request) => {
-  const mounted = request.sourceDirectory as string;
-  const path = (item: string): string =>
-    item.startsWith(`${SHOP_SANDBOX.sourcePath}/`)
-      ? join(mounted, item.slice(SHOP_SANDBOX.sourcePath.length))
-      : item;
-  const [program, ...rest] = request.command;
-  expect(program).toBe("node");
-  const { stdout } = await exec(process.execPath, rest.map(path), {
-    env: {},
-    maxBuffer: 32 * 1_048_576,
-  });
-  return exited(stdout);
-};
 
 function runnerOf(driver: SandboxDriver, more: Partial<SandboxRunnerOptions> = {}) {
   return createSandboxRunner({

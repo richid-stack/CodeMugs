@@ -6,5 +6,5 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts", "src/scripted-model.ts"]
+  "exclude": ["src/**/*.test.ts", "src/scripted-model.ts", "src/sandbox-stand-in.ts"]
 }
