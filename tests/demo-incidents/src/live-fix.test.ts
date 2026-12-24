@@ -206,6 +206,15 @@ describe("a run on the demo shop in which a model that knows the fix is asked", 
     }
   });
 
+  it("judges the unchanged shop on the same day of traffic as the changes: the first", () => {
+    const traffic = driver.requests.filter((request) =>
+      request.command.some((part) => part.endsWith("run-traffic.ts")),
+    );
+    // Half of the runs are the tests and half the traffic; the first traffic run is the unchanged shop's.
+    expect(traffic).toHaveLength(driver.requests.length / 2);
+    expect(traffic.map((request) => request.command.at(-1))).toEqual(traffic.map(() => "1"));
+  });
+
   it("leaves nothing in the sandbox's folder, and no copy of the shop in the temporary folder", () => {
     expect(left).toEqual([]);
     expect(leftInTemporary).toEqual([]);
@@ -231,6 +240,8 @@ describe("a run on the demo shop in which a model that knows the fix is asked", 
         `^2/${String(incidents.length * 2)} ${first.id} withheld: no_diagnosis \\(abstained\\); diagnosis abstained; 0 edits; 1000 in 50 out, \\d+\\.\\ds$`,
       ),
     );
+    // A line for each case, then an empty one, then the report.
+    expect(lines[2 + incidents.length * 2]).toBe("");
     const text = lines.join("\n");
     expect(text).toContain(
       `full: ${String(incidents.length)} of ${String(incidents.length)} fixed`,
@@ -270,7 +281,7 @@ describe("a run with a pause", () => {
     // The full case asks twice and the withheld case once: three requests, two waits.
     expect(waits).toEqual([400, 400]);
     expect(run.lines.find((text) => text.includes(" withheld: "))).toMatch(/, 0\.[0-2]s$/);
-    expect(run.lines[1]).toContain("pause 0.4s");
+    expect(run.lines[1]).toContain("2 cases from 1 faults, pause 0.4s");
   });
 });
 
@@ -329,7 +340,9 @@ describe("a run that does not start", () => {
       return exited(stdout);
     };
     const run = setup(fixer(referenceFix(incidents)), { handler: noticing });
-    await expect(runLiveFix(run.options)).rejects.toBeInstanceOf(PreflightFailed);
+    const stopped = runLiveFix(run.options);
+    await expect(stopped).rejects.toBeInstanceOf(PreflightFailed);
+    await expect(stopped).rejects.toMatchObject({ name: "PreflightFailed" });
     expect(run.api.sent).toEqual([]);
   });
 
@@ -376,7 +389,10 @@ describe("a run that does not start", () => {
     const run = setup(fixer(referenceFix(incidents)), {
       options: { incidents: ["no-such-fault"] },
     });
-    await expect(runLiveFix(run.options)).rejects.toBeInstanceOf(UnknownIncident);
+    const refused = runLiveFix(run.options);
+    await expect(refused).rejects.toBeInstanceOf(UnknownIncident);
+    // The command prints the name of an error and nothing of it, so the name is what a person reads.
+    await expect(refused).rejects.toMatchObject({ name: "UnknownIncident" });
     expect(run.api.sent).toEqual([]);
     expect(run.driver.requests).toEqual([]);
   });
@@ -399,6 +415,28 @@ describe("a run in which the provider refuses", () => {
     const text = run.lines.join("\n");
     expect(text).toContain("the provider answered 429: ");
     expect(text).not.toContain(KEY);
+  });
+});
+
+describe("whether a run was answered", () => {
+  it("was answered if the provider answered any case, though it refused the others", async () => {
+    const run = setup(fixer(referenceFix(incidents)), {
+      // The first case asks twice; everything after it is refused.
+      respond: (count) =>
+        count <= 2 ? undefined : new Response("{}", { status: 429, headers: {} }),
+    });
+    const result = await runLiveFix(run.options);
+    expect(result.report.results[0]?.outcome).toBe("fixed");
+    expect(result.report.results.slice(1).every((one) => one.diagnosis === "failed")).toBe(true);
+    expect(result.answered).toBe(true);
+  });
+
+  it("was not answered if no file fitted any case, so that nothing was asked", async () => {
+    const run = setup(fixer(referenceFix(incidents)), { options: { fileCharacters: 1 } });
+    const result = await runLiveFix(run.options);
+    expect(run.api.sent).toEqual([]);
+    expect(result.report.results.every((one) => one.diagnosis === "not_asked")).toBe(true);
+    expect(result.answered).toBe(false);
   });
 });
 
