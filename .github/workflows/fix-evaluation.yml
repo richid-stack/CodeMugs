@@ -107,11 +107,12 @@ jobs:
     # The environment refuses any other branch as well. This keeps a run from even being asked for.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Ten cases: two requests to a model, each of which may take two minutes and follow a pause of up to
-    # two minutes, and a judgement, each of which may take two and a half minutes (the sandbox's limit),
-    # for the fault's baseline and for the change. That is more than any run will take; the limit is what
-    # stops one that has stuck.
-    timeout-minutes: 120
+    # The worst that the settings allow: ten cases of two requests to a model, each of which may take two
+    # minutes and follow a pause of up to two minutes (78 minutes), and sixteen judgements in the sandbox
+    # (the unchanged shop, five baselines, ten changes), each of which may take two and a half minutes (40
+    # minutes). That is 118 minutes before the checkout, the build and the two downloads. The limit is
+    # above it, and is what stops a run that has stuck.
+    timeout-minutes: 180
     environment: model-provider
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

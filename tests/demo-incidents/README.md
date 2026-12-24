@@ -33,6 +33,7 @@ Difficulty is the author's judgement: 1 is a bug that a reader finds from the sy
 | `src/diagnosis-*.ts`     | Evaluation of a diagnosis: the cases (fault shown, fault withheld), the grading and the run (ADR 0050); optionally with the files chosen for each case (ADR 0052)             |
 | `src/live-diagnosis*.ts` | Runs the evaluation against a real provider's API, by hand, with the demo shop's data only (ADR 0051)                                                                         |
 | `src/live-fix*.ts`       | Takes each fault from the finding to the shop's verdict with a real provider's model, judging every change in the sandbox, by hand, with the demo shop's data only (ADR 0057) |
+| `src/live-gateway.ts`    | The gateway that both live runs call a model through: one provider, three classes of data, the cap, one attempt                                                               |
 | `src/fix-*.ts`           | Puts a proposed change into a copy of the shop that has a fault and judges it by the shop's tests and detectors; the run from finding to verdict (ADR 0054)                   |
 | `src/sandbox-*.ts`       | Judges a copy of the shop in the sandbox: stages it, runs its tests and its traffic in containers with no network, and gives the answer that `evaluateShop` gives (ADR 0056)  |
 | `src/scripted-model.ts`  | Models that are scripts, to test the evaluation. They say nothing about any real model                                                                                        |
