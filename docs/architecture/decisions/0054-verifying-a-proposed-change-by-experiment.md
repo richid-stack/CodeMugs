@@ -12,7 +12,7 @@ The demo shop is the one application where that can be done today, because each 
 ## Decisions
 
 1. **The shop judges, and nothing the model said.** A change in a copy of the shop comes to one of four outcomes, from the shop's tests and the detectors over a day of its traffic:
-   - `fixed`: every test of the shop passes and no detector finds anything.
+   - `fixed`: every test that ran before passes, no other fails, and no detector finds anything (see decision 8).
    - `left_broken`: nothing that worked is broken, and the fault is still there (a test that failed still fails, or a detector still finds something).
    - `broke_other`: something that worked before does not now: a test that passed fails, or a detector that found nothing finds something. This is so even if the fault itself is gone.
    - `unrunnable`: the shop's tests or its traffic could not be run with the change in (it does not load, it hangs, it printed nothing that could be read).
@@ -26,6 +26,8 @@ The demo shop is the one application where that can be done today, because each 
    - One request at a time, with an optional pause (at most two minutes) before every request but the first, as in the evaluation of diagnosis.
    - A call that fails is a result with its code and what it was billed, not a stop. A case where the choice of files chose none is `not_asked` and no model is called. A case that cannot be taken at all (an incident that was not given, a run id that is not eight hexadecimal characters) throws.
 7. **The report holds no model text.** Ids, paths in the demo shop, outcomes, short codes, counts, tokens and cost. Not an explanation, a summary or an edit.
+8. **A test that is not there has not passed** (added 2026-12-27). Until then `classify` looked only at what failed. A change can end the process that a file of tests runs in, and Node then reports the file as passed and nothing of the tests in it: there is no failure to see. With the reference fix and one more line that ends the process of a test file as it loads the module, the shop judged the change `fixed` although the two tests that witness the fault never ran. `classify` now counts: a test that passed before and does not pass after (it failed, was skipped or is not there) is `broke_other`, and a test that failed before is not mended until it has been seen to pass.
+9. **The judgement is against mistakes and not against code written to deceive it.** A change runs in the same process as the tests that judge it, so it can change what they test with. This was tried: a source file that replaces the functions of `node:assert/strict` makes a test of a wrong answer pass. No rule about which tests ran sees that. What stands against it is that a change is small, that a person reads it before it is merged, and that it cannot touch a test or a build file (ADR 0053). Judging from outside the process (requests to a running copy) would be the stronger form, and is not built.
 
 ## What the tests show, and what they do not
 
@@ -37,7 +39,7 @@ With scripted models over the real shop (84 tests, about 90 seconds; judging one
 
 A planted-fault check on the new code (44 small changes to the verdict, the run, the task names, the pause, the cost and the summary) found every one caught; two were missed at first, because nothing checked that a successful change's cost is added to the diagnosis's, and a test was added for it. These show that the harness tells those cases apart. **They say nothing about any real model**: no real model has been asked for a change. The five incidents are ten cases that the shop's author wrote.
 
-A change judged `fixed` passes this shop's own tests and one day of its traffic. That is not shown to be a right change in any other sense: a test that does not test it, or traffic that does not reach it, passes it too. The tests that witness each incident were shown to fail with the fault and pass without ([ADR 0023](0023-the-incident-catalogue.md)).
+A change judged `fixed` passes this shop's own tests and one day of its traffic. The live runs of 2026-12-24 ([ADR 0057](0057-running-a-models-fixes-live-in-the-sandbox.md)) were judged before decision 8, and the changes were not kept, so they have not been judged again. That is not shown to be a right change in any other sense: a test that does not test it, or traffic that does not reach it, passes it too. The tests that witness each incident were shown to fail with the fault and pass without ([ADR 0023](0023-the-incident-catalogue.md)).
 
 ## Consequences
 
