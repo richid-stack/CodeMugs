@@ -10,11 +10,13 @@ import { editSchema, type Incident } from "./schema.js";
  * What a change to a copy of the shop came to, judged by the shop's own tests and detectors and by
  * nothing that the model said (invariant 5: validation independent of the agent that made the change).
  *
- * - `fixed`: every test of the shop passes and no detector finds anything in the traffic.
+ * - `fixed`: every test that ran before passes, no other fails, and no detector finds anything in the
+ *   traffic.
  * - `left_broken`: nothing that worked before is broken, and the fault is still there: a test that
- *   failed still fails, or a detector still finds something.
- * - `broke_other`: something that worked before does not now: a test that passed fails, or a detector
- *   that found nothing finds something. This is so even if the fault itself is gone.
+ *   failed still fails or did not run, or a detector still finds something.
+ * - `broke_other`: something that worked before does not now: a test that passed fails, was skipped or
+ *   did not run, or a detector that found nothing finds something. This is so even if the fault itself
+ *   is gone.
  * - `unrunnable`: the shop's tests or its traffic could not be run at all with the change in (it does
  *   not load, or it hangs).
  */
@@ -23,9 +25,9 @@ export type VerificationOutcome = (typeof VERIFICATION_OUTCOMES)[number];
 
 export interface Verification {
   readonly outcome: VerificationOutcome;
-  /** `file > name` of each test that passed before and fails now. Names of the shop's own tests. */
+  /** `file > name` of each test that passed before and does not now. Names of the shop's own tests. */
   readonly newlyFailing: readonly string[];
-  /** Each test that failed before and still does. */
+  /** Each test that failed before and has not passed since. */
   readonly stillFailing: readonly string[];
   /** The detectors that find something in the traffic after the change. */
   readonly detectorsAfter: readonly string[];
@@ -64,18 +66,51 @@ export async function baselineOf(
 
 const unique = (values: readonly string[]): string[] => [...new Set(values)];
 
-/** Says what a change came to, from what the copy was like before and after. */
+/** How many times each test has that status in a run. Two tests of one file may have one name. */
+function countOf(evaluation: Evaluation, status: "passed" | "failed"): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const test of evaluation.tests) {
+    if (test.status !== status) continue;
+    const name = `${test.file} > ${test.name}`;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Says what a change came to, from what the copy was like before and after.
+ *
+ * A test is only as good as its having run. A change can end the process that a file of tests is in, or
+ * have a test skipped, and then there is no failure to see: a test that is not there afterwards is
+ * therefore never counted as one that passes.
+ */
 export function classify(before: Evaluation, after: Evaluation): Verification {
   const failedBefore = new Set(before.failing);
   const detectorsBefore = new Set<string>(before.findings.map((finding) => finding.detector));
-  const newlyFailing = after.failing.filter((name) => !failedBefore.has(name));
-  const stillFailing = after.failing.filter((name) => failedBefore.has(name));
+  const passedBefore = countOf(before, "passed");
+  const passedAfter = countOf(after, "passed");
+  const passes = (name: string): number => passedAfter.get(name) ?? 0;
+
+  const failingNow = after.failing.filter((name) => !failedBefore.has(name));
+  const gone = [...passedBefore]
+    .filter(([name, count]) => passes(name) < count && !failingNow.includes(name))
+    .map(([name]) => name);
+  const newlyFailing = [...failingNow, ...gone];
+
+  const notSeenToPass = [...countOf(before, "failed")]
+    .filter(([name, count]) => passes(name) < (passedBefore.get(name) ?? 0) + count)
+    .map(([name]) => name)
+    .filter((name) => !after.failing.includes(name) && !newlyFailing.includes(name));
+  const stillFailing = [
+    ...after.failing.filter((name) => failedBefore.has(name)),
+    ...notSeenToPass,
+  ];
   const detectorsAfter = unique(after.findings.map((finding) => finding.detector));
   const newDetectors = detectorsAfter.filter((name) => !detectorsBefore.has(name));
   const outcome: VerificationOutcome =
     newlyFailing.length > 0 || newDetectors.length > 0
       ? "broke_other"
-      : after.failing.length === 0 && detectorsAfter.length === 0
+      : stillFailing.length === 0 && detectorsAfter.length === 0
         ? "fixed"
         : "left_broken";
   return { outcome, newlyFailing, stillFailing, detectorsAfter };

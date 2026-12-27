@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadIncidents } from "./catalogue.js";
 import type { DetectorName, Finding } from "./detectors.js";
 import { applyEdits, invertEdits } from "./edits.js";
-import { HarnessError, type Evaluation } from "./evaluate.js";
+import { HarnessError, type Evaluation, type TestOutcome } from "./evaluate.js";
 import {
   baselineOf,
   classify,
@@ -149,6 +149,83 @@ describe("classifying what a change came to", () => {
 
   it("is fixed when there was nothing to fix and nothing is broken", () => {
     expect(classify(evaluation([], []), evaluation([], [])).outcome).toBe("fixed");
+  });
+});
+
+describe("classifying a change after which a test is not there", () => {
+  const run = (...tests: [name: string, status: TestOutcome["status"]][]): Evaluation => ({
+    tests: tests.map(([name, status]) => ({ file: "a.test.ts", name, status })),
+    failing: tests
+      .filter(([, status]) => status === "failed")
+      .map(([name]) => `a.test.ts > ${name}`),
+    findings: [],
+    statuses: {},
+  });
+  const before = run(["works", "passed"], ["fault", "failed"]);
+
+  it("is fixed when each test that ran before passes", () => {
+    expect(classify(before, run(["works", "passed"], ["fault", "passed"])).outcome).toBe("fixed");
+  });
+
+  it("is not fixed when the test that failed did not run", () => {
+    expect(classify(before, run(["works", "passed"]))).toEqual({
+      outcome: "left_broken",
+      newlyFailing: [],
+      stillFailing: ["a.test.ts > fault"],
+      detectorsAfter: [],
+    });
+  });
+
+  it("is not fixed when the test that failed is skipped", () => {
+    const after = run(["works", "passed"], ["fault", "skipped"]);
+    expect(classify(before, after).outcome).toBe("left_broken");
+    expect(classify(before, after).stillFailing).toEqual(["a.test.ts > fault"]);
+  });
+
+  it("broke something else when a test that passed is skipped or gone", () => {
+    for (const after of [
+      run(["works", "skipped"], ["fault", "passed"]),
+      run(["fault", "passed"]),
+    ]) {
+      expect(classify(before, after)).toEqual({
+        outcome: "broke_other",
+        newlyFailing: ["a.test.ts > works"],
+        stillFailing: [],
+        detectorsAfter: [],
+      });
+    }
+  });
+
+  it("is not fixed when no test ran at all, though none failed", () => {
+    // What a file of tests that ends its own process looks like: one entry, for the file, that passed.
+    const after = run(["/somewhere/src/a.test.ts", "passed"]);
+    expect(classify(before, after)).toEqual({
+      outcome: "broke_other",
+      newlyFailing: ["a.test.ts > works"],
+      stillFailing: ["a.test.ts > fault"],
+      detectorsAfter: [],
+    });
+  });
+
+  it("counts two tests of one name as two", () => {
+    const twice = run(["same", "passed"], ["same", "passed"]);
+    expect(classify(twice, run(["same", "passed"])).outcome).toBe("broke_other");
+    expect(classify(twice, twice).outcome).toBe("fixed");
+
+    const mixed = run(["same", "passed"], ["same", "failed"]);
+    expect(classify(mixed, run(["same", "passed"])).outcome).toBe("left_broken");
+    expect(classify(mixed, run(["same", "passed"], ["same", "passed"])).outcome).toBe("fixed");
+    // Both gone: the name is said once, as what was broken.
+    expect(classify(mixed, run())).toMatchObject({
+      outcome: "broke_other",
+      newlyFailing: ["a.test.ts > same"],
+      stillFailing: [],
+    });
+  });
+
+  it("says a test once when it fails now and passed before", () => {
+    const after = run(["works", "failed"], ["fault", "passed"]);
+    expect(classify(before, after).newlyFailing).toEqual(["a.test.ts > works"]);
   });
 });
 
@@ -370,6 +447,28 @@ describe("verifying on the real shop, with code that this repository wrote", () 
     // The two witnesses are not among what is newly broken: they pass now.
     for (const witness of incident.witness.failingTests) {
       expect(verdict.newlyFailing).not.toContain(witness);
+    }
+  });
+
+  it("does not call a change fixed that ends the process of the tests, though none of them fails", async () => {
+    const incident = incidents.find((one) => one.id === "discount-exceeds-order");
+    if (incident === undefined) throw new Error("the incident is not in the catalogue");
+    const before = await baselineOf(incident, localRunner);
+    const [fixed] = await referenceFiles(incident);
+    // The right fix, and with it a line that ends a test file's process as soon as it loads the module.
+    // The traffic is not a test file, so it runs as usual and the detectors find nothing.
+    const change = [
+      {
+        path: "src/pricing.ts",
+        content: `if (process.argv[1]?.endsWith(".test.ts")) process.exit(0);\n${fixed?.content ?? ""}`,
+      },
+    ];
+    const verdict = await verifyChange(incident, change, { before, runner: localRunner });
+    expect(verdict.detectorsAfter).toEqual([]);
+    expect(verdict.outcome).toBe("broke_other");
+    expect(verdict.newlyFailing.length).toBeGreaterThan(0);
+    for (const witness of incident.witness.failingTests) {
+      expect(verdict.stillFailing).toContain(witness);
     }
   });
 

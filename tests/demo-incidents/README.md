@@ -104,10 +104,12 @@ pnpm --filter @codemugs/demo-incidents typecheck
 
 [`@codemugs/change-proposal`](../../core/change-proposal/README.md) asks a model for a change and checks it. This package then tries it ([ADR 0054](../../docs/architecture/decisions/0054-verifying-a-proposed-change-by-experiment.md)): `verifyChange` puts the changed files into a fresh copy of the shop that has an incident's fault, runs the shop's tests and a day of its traffic, and compares with the faulty copy (`baselineOf`, made once for each incident). The outcome is one of four:
 
-- `fixed`: every test passes and no detector finds anything.
+- `fixed`: every test that ran before passes, no other fails, and no detector finds anything.
 - `left_broken`: the fault is still there and nothing else broke.
-- `broke_other`: something that worked does not now, even if the fault is gone.
+- `broke_other`: something that worked does not now, even if the fault is gone. A test that passed and is now skipped or missing counts.
 - `unrunnable`: the copy would not run (it does not load, or it hangs).
+
+**The judgement is against mistakes, not against code written to deceive it.** The changed code runs in the same process as the tests, so it could change what they check with. A person has to read a change before it is merged ([ADR 0054](../../docs/architecture/decisions/0054-verifying-a-proposed-change-by-experiment.md), decision 9).
 
 ```ts
 import { formatFixReport, runFixEvaluation } from "./src/fix-run.js";
@@ -149,6 +151,8 @@ By hand from `main`, 2026-12-24, free keys, the demo shop only, judged in gVisor
 | D. The same with `reasoning_effort: low`, as in the diagnosis runs on this tier | 2 of 5       | in 1 of 5, judged `broke_other`   | Of the other shown cases, 1 change left the fault in place, 1 diagnosis was thrown out by the platform's check, and 1 time the model said "not enough" |
 
 **What this shows about the platform.** In run D two changes were wrong: one did not remove the fault, and one, made for a file that was not the cause, broke something that had worked. The check on the edit let both through, as it is meant to (they were well formed and in scope), and the run in the sandbox rejected both. Judging by experiment is what caught them.
+
+These runs were judged before a test that did not run counted against a change (ADR 0054, decision 8), and have not been judged again.
 
 **What it does not show.** How often either model is right: these are ten cases that the shop's author wrote, asked once, and in the diagnosis runs the noise between two runs was about one case in five.
 
